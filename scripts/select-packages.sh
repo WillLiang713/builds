@@ -8,7 +8,11 @@ ensure_source_tree
 
 mkdir -p "$(dirname -- "${CUSTOM_SEED}")"
 
-printf 'Scanning packages from source/package and source/feeds...\n'
+if ui_is_zh; then
+  printf '正在扫描 source/package 和 source/feeds 中的软件包...\n'
+else
+  printf 'Scanning packages from source/package and source/feeds...\n'
+fi
 mapfile -t packages < <("${SCRIPT_DIR}/list-packages.sh")
 (( ${#packages[@]} > 0 )) || die "no packages found. Run initialization first"
 
@@ -44,14 +48,23 @@ save_selection() {
       printf 'CONFIG_PACKAGE_%s=y\n' "${pkg}"
     done
   } > "${CUSTOM_SEED}"
-  printf 'Saved optional package seed: %s\n' "${CUSTOM_SEED}"
+  if ui_is_zh; then
+    printf '已保存可选软件包配置：%s\n' "${CUSTOM_SEED}"
+  else
+    printf 'Saved optional package seed: %s\n' "${CUSTOM_SEED}"
+  fi
 }
 
 while true; do
-  printf '\nOptional firmware packages\n'
-  printf 'Selected: %s\n' "$(selected_count)"
+  if ui_is_zh; then
+    printf '\n可选固件软件包\n'
+    printf '已选择：%s\n' "$(selected_count)"
+  else
+    printf '\nOptional firmware packages\n'
+    printf 'Selected: %s\n' "$(selected_count)"
+  fi
   if [[ -n "${filter}" ]]; then
-    printf 'Filter: %s\n' "${filter}"
+    if ui_is_zh; then printf '筛选：%s\n' "${filter}"; else printf 'Filter: %s\n' "${filter}"; fi
   fi
   printf '\n'
 
@@ -65,7 +78,11 @@ while true; do
   done
 
   if (( ${#visible[@]} == 0 )); then
-    printf 'No matches. Use /keyword to search again, a to show all, s to save, q to return.\n'
+    if ui_is_zh; then
+      printf '没有匹配项。输入 /关键词 重新搜索，a 显示全部，s 保存，q 返回。\n'
+    else
+      printf 'No matches. Use /keyword to search again, a to show all, s to save, q to return.\n'
+    fi
   else
     shown="${#visible[@]}"
     (( shown > max_rows )) && shown="${max_rows}"
@@ -76,12 +93,20 @@ while true; do
       printf '%4d. %s %s\n' "$((i + 1))" "${mark}" "${pkg}"
     done
     if (( ${#visible[@]} > max_rows )); then
-      printf '... showing %d of %d matches. Search to narrow the list.\n' "${max_rows}" "${#visible[@]}"
+      if ui_is_zh; then
+        printf '……当前显示 %d/%d 个匹配项，可通过搜索缩小范围。\n' "${max_rows}" "${#visible[@]}"
+      else
+        printf '... showing %d of %d matches. Search to narrow the list.\n' "${max_rows}" "${#visible[@]}"
+      fi
     fi
   fi
 
   printf '\n'
-  read -r -p 'Number toggle, /keyword search, a all, c clear, s save, q return: ' input
+  if ui_is_zh; then
+    read -r -p '输入编号切换选择，/关键词 搜索，a 全部，c 清空，s 保存，q 返回：' input
+  else
+    read -r -p 'Number toggle, /keyword search, a all, c clear, s save, q return: ' input
+  fi
 
   case "${input}" in
     q|Q)
@@ -107,13 +132,13 @@ while true; do
 
   for token in ${input}; do
     if [[ ! "${token}" =~ ^[0-9]+$ ]]; then
-      printf 'Invalid input: %s\n' "${token}" >&2
+      if ui_is_zh; then printf '输入无效：%s\n' "${token}" >&2; else printf 'Invalid input: %s\n' "${token}" >&2; fi
       continue
     fi
 
     index=$((token - 1))
     if (( index < 0 || index >= ${#visible[@]} || index >= max_rows )); then
-      printf 'Selection out of range: %s\n' "${token}" >&2
+      if ui_is_zh; then printf '选择超出范围：%s\n' "${token}" >&2; else printf 'Selection out of range: %s\n' "${token}" >&2; fi
       continue
     fi
 

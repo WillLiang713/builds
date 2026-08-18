@@ -58,7 +58,8 @@ make
 ```
 
 On first use, the menu automatically prepares the upstream source tree and
-feeds. Then use the menu flow:
+feeds. It first asks you to choose Simplified Chinese or English, then use the
+menu flow:
 
 ```text
 1. Select device profile
@@ -75,12 +76,15 @@ configuration.
 1. Select device profile
 2. Select optional packages
 3. Build firmware
-4. Show current configuration
-5. Update upstream source and feeds
-6. Clean build cache
-7. Open builder shell
+4. Update upstream source and feeds
+5. Clean build cache
+6. Open builder shell
+7. Switch interface language
 0. Exit
 ```
+
+The selected interface language is stored in `.env`. Use menu item 7 to change
+it later.
 
 There is no strict required order, but the usual flow is:
 
@@ -108,6 +112,7 @@ Common variables:
 
 ```text
 DEVICE_PROFILE=             selected device profile, written by the menu
+UI_LANGUAGE=                interface language: zh_CN or en; empty prompts on first run
 UPSTREAM_REPO=              upstream source repository
 UPSTREAM_REF=               branch, tag, or commit; empty uses the default branch
 BASE_DEFCONFIG=             manual base defconfig override; usually empty

@@ -27,6 +27,7 @@ UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/padavanonly/immortalwrt-mt798
 UPSTREAM_REF="${UPSTREAM_REF:-}"
 
 DEVICE_PROFILE="${DEVICE_PROFILE:-}"
+UI_LANGUAGE="${UI_LANGUAGE:-}"
 
 DEFAULT_SEED="${DEFAULT_SEED:-${WORKSPACE}/configs/default.seed}"
 CUSTOM_SEED="${CUSTOM_SEED:-${WORKSPACE}/configs/custom.seed}"
@@ -57,6 +58,10 @@ BUILD_VERBOSE="${BUILD_VERBOSE:-0}"
 
 log() {
   printf '[builder] %s\n' "$*"
+}
+
+ui_is_zh() {
+  [[ "${UI_LANGUAGE}" == "zh_CN" ]]
 }
 
 die() {

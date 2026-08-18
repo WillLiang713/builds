@@ -39,9 +39,10 @@ make
 
 首次运行时，菜单会自动准备上游源码和 feeds。之后按照以下流程操作：
 
-1. 选择设备 profile
-2. 选择可选软件包
-3. 编译固件
+1. 选择界面语言（简体中文或 English）
+2. 选择设备 profile
+3. 选择可选软件包
+4. 编译固件
 
 如果跳过可选软件包选择，编译时只使用默认软件包配置。
 
@@ -50,15 +51,17 @@ make
 运行 make 后可以看到：
 
 ```text
-1. Select device profile
-2. Select optional packages
-3. Build firmware
-4. Show current configuration
-5. Update upstream source and feeds
-6. Clean build cache
-7. Open builder shell
-0. Exit
+1. 选择设备 profile
+2. 选择可选软件包
+3. 编译固件
+4. 更新上游源码和软件源
+5. 清理编译缓存
+6. 打开构建容器终端
+7. 切换界面语言
+0. 退出
 ```
+
+首次运行会要求选择简体中文或 English，并将选择保存到 `.env`。之后可通过菜单 7 随时切换。
 
 通常的使用顺序是：
 
@@ -84,6 +87,7 @@ cp .env.example .env
 
 ```text
 DEVICE_PROFILE=             已选择的设备 profile，由菜单写入
+UI_LANGUAGE=                界面语言：zh_CN 或 en；留空时首次运行选择
 UPSTREAM_REPO=              上游源码仓库
 UPSTREAM_REF=               分支、标签或 commit；为空时使用默认分支
 BASE_DEFCONFIG=             手动指定基础 defconfig，通常留空
