@@ -88,8 +88,8 @@ cp .env.example .env
 ```text
 DEVICE_PROFILE=             已选择的设备 profile，由菜单写入
 UI_LANGUAGE=                界面语言：zh_CN 或 en；留空时首次运行选择
-UPSTREAM_REPO=              上游源码仓库
-UPSTREAM_REF=               分支、标签或 commit；为空时使用默认分支
+UPSTREAM_REPO=              上游源码仓库；默认为 chasey-dev/immortalwrt-mt798x-rebase
+UPSTREAM_REF=               分支、标签或 commit；默认为 25.12
 BASE_DEFCONFIG=             手动指定基础 defconfig，通常留空
 LOCAL_UID=                 容器内文件使用的宿主机用户 ID
 LOCAL_GID=                 容器内文件使用的宿主机组 ID

@@ -23,8 +23,8 @@ DL_DIR="${DL_DIR:-${WORKSPACE}/dl}"
 CCACHE_DIR="${CCACHE_DIR:-${WORKSPACE}/ccache}"
 BASE_DEFCONFIG="${BASE_DEFCONFIG:-}"
 
-UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/padavanonly/immortalwrt-mt798x-6.6.git}"
-UPSTREAM_REF="${UPSTREAM_REF:-}"
+UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git}"
+UPSTREAM_REF="${UPSTREAM_REF:-25.12}"
 
 DEVICE_PROFILE="${DEVICE_PROFILE:-}"
 UI_LANGUAGE="${UI_LANGUAGE:-}"

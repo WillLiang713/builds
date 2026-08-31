@@ -15,8 +15,8 @@ services:
       DL_DIR: /workspace/dl
       CCACHE_DIR: /workspace/ccache
       BASE_DEFCONFIG: ${BASE_DEFCONFIG:-}
-      UPSTREAM_REPO: ${UPSTREAM_REPO:-https://github.com/padavanonly/immortalwrt-mt798x-6.6.git}
-      UPSTREAM_REF: ${UPSTREAM_REF:-}
+      UPSTREAM_REPO: ${UPSTREAM_REPO:-https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git}
+      UPSTREAM_REF: ${UPSTREAM_REF:-25.12}
       DEVICE_PROFILE: ${DEVICE_PROFILE:-}
       NIKKI_FEED_NAME: ${NIKKI_FEED_NAME:-nikki}
       NIKKI_FEED_URL: ${NIKKI_FEED_URL:-https://github.com/nikkinikki-org/OpenWrt-nikki.git}

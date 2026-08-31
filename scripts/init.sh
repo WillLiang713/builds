@@ -17,9 +17,10 @@ else
   log "using existing source checkout: ${SOURCE_DIR}"
   origin_url="$(git -C "${SOURCE_DIR}" remote get-url origin || true)"
   if [[ -n "${origin_url}" && "${origin_url}" != "${UPSTREAM_REPO}" ]]; then
-    log "source origin differs from UPSTREAM_REPO: ${origin_url}"
+    log "updating source origin: ${origin_url} -> ${UPSTREAM_REPO}"
+    git -C "${SOURCE_DIR}" remote set-url origin "${UPSTREAM_REPO}"
   fi
-  git -C "${SOURCE_DIR}" fetch --tags origin
+  git -C "${SOURCE_DIR}" fetch --prune --tags origin
 fi
 
 if [[ -n "${UPSTREAM_REF}" ]]; then

@@ -113,8 +113,8 @@ Common variables:
 ```text
 DEVICE_PROFILE=             selected device profile, written by the menu
 UI_LANGUAGE=                interface language: zh_CN or en; empty prompts on first run
-UPSTREAM_REPO=              upstream source repository
-UPSTREAM_REF=               branch, tag, or commit; empty uses the default branch
+UPSTREAM_REPO=              upstream source repository; defaults to chasey-dev/immortalwrt-mt798x-rebase
+UPSTREAM_REF=               branch, tag, or commit; defaults to 25.12
 BASE_DEFCONFIG=             manual base defconfig override; usually empty
 NIKKI_FEED_URL=             compile-time Git feed for building nikki into the image
 NIKKI_OPKG_REPO=            on-device opkg host (default: https://nikkinikki.pages.dev)
