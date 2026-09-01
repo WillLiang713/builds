@@ -27,21 +27,111 @@ clone_upstream_source() {
   fi
 }
 
-# Stock feeds must match the current upstream tree exactly. Only extra feeds
-# managed by this builder (nikki) may be appended.
+feed_line_name() {
+  local line="$1"
+  local -a parts
+  local i
+  read -r -a parts <<< "${line}"
+  ((${#parts[@]} > 1)) || return 1
+  for ((i = 1; i < ${#parts[@]}; i++)); do
+    [[ "${parts[i]}" == --* ]] && continue
+    printf '%s\n' "${parts[i]}"
+    return 0
+  done
+  return 1
+}
+
+stock_feed_name() {
+  local name="$1"
+  awk -v n="${name}" '
+    $1 ~ /^src-/ {
+      for (i = 2; i <= NF; i++) {
+        if ($i ~ /^--/) continue
+        if ($i == n) found = 1
+        break
+      }
+    }
+    END { exit found ? 0 : 1 }
+  ' feeds.conf.default
+}
+
+feed_conf_url() {
+  local name="$1"
+  awk -v n="${name}" '
+    $1 ~ /^src-/ {
+      found = 0
+      for (i = 2; i <= NF; i++) {
+        if ($i ~ /^--/) continue
+        if (!found) {
+          if ($i == n) found = 1
+          else break
+        } else {
+          print $i
+          exit
+        }
+      }
+    }
+  ' feeds.conf
+}
+
+# Keep extra src-* lines (user feeds) across init. Stock names always come from
+# feeds.conf.default so leftover 24.10 pins cannot survive an upstream switch.
+collect_extra_feed_lines() {
+  local file="$1"
+  local line name
+  [[ -f "${file}" ]] || return 0
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    [[ "${line}" =~ ^src- ]] || continue
+    name="$(feed_line_name "${line}")" || continue
+    stock_feed_name "${name}" && continue
+    printf '%s\n' "${line}"
+  done < "${file}"
+}
+
+# Stock feeds must match the current upstream tree exactly. Extra feeds come
+# from configs/feeds.extra and any non-stock lines already in feeds.conf.
 sync_feeds_from_upstream() {
   local line feed_line name url location
+  local -A extra_by_name=()
+  local seen_nikki=0
 
   [[ -f feeds.conf.default ]] || die "feeds.conf.default not found"
-  log "syncing feeds.conf from upstream feeds.conf.default"
+
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    [[ -n "${line}" ]] || continue
+    name="$(feed_line_name "${line}")" || continue
+    extra_by_name["${name}"]="${line}"
+  done < <(collect_extra_feed_lines "${EXTRA_FEEDS_FILE}"; collect_extra_feed_lines feeds.conf)
+
+  log "syncing stock feeds from upstream feeds.conf.default"
   cp feeds.conf.default feeds.conf
 
-  feed_line="src-git ${NIKKI_FEED_NAME} ${NIKKI_FEED_URL};${NIKKI_FEED_BRANCH}"
-  if grep -Eq "^src-git[[:space:]]+${NIKKI_FEED_NAME}[[:space:]]" feeds.conf; then
-    log "nikki feed already listed in feeds.conf.default"
-  else
+  if grep -Eq "^src-[[:alnum:]-]+[[:space:]]+(--[^[:space:]]+[[:space:]]+)*${NIKKI_FEED_NAME}[[:space:]]" feeds.conf; then
+    seen_nikki=1
+  fi
+
+  if ((${#extra_by_name[@]} > 0)); then
+    printf '\n' >> feeds.conf
+    for name in "${!extra_by_name[@]}"; do
+      line="${extra_by_name[${name}]}"
+      log "keeping extra feed: ${line}"
+      printf '%s\n' "${line}" >> feeds.conf
+      [[ "${name}" == "${NIKKI_FEED_NAME}" ]] && seen_nikki=1
+    done
+  fi
+
+  if (( seen_nikki == 0 )); then
+    feed_line="src-git ${NIKKI_FEED_NAME} ${NIKKI_FEED_URL};${NIKKI_FEED_BRANCH}"
     log "adding extra feed ${NIKKI_FEED_NAME}: ${NIKKI_FEED_URL};${NIKKI_FEED_BRANCH}"
     printf '\n%s\n' "${feed_line}" >> feeds.conf
+  fi
+
+  mkdir -p "$(dirname "${EXTRA_FEEDS_FILE}")"
+  : > "${EXTRA_FEEDS_FILE}"
+  if ((${#extra_by_name[@]} > 0)); then
+    for name in "${!extra_by_name[@]}"; do
+      printf '%s\n' "${extra_by_name[${name}]}" >> "${EXTRA_FEEDS_FILE}"
+    done
   fi
 
   while IFS= read -r line || [[ -n "${line}" ]]; do
@@ -55,7 +145,7 @@ sync_feeds_from_upstream() {
       [[ -d "${dir}" ]] || continue
       name="$(basename "${dir}")"
       [[ "${name}" == *.tmp ]] && continue
-      url="$(awk -v n="${name}" '$1 ~ /^src-/ && $2 == n { print $3; exit }' feeds.conf || true)"
+      url="$(feed_conf_url "${name}")"
       if [[ -z "${url}" ]]; then
         log "removing leftover feed checkout not in feeds.conf: ${name}"
         rm -rf "${dir}" "feeds/${name}.index" "feeds/${name}.targetindex" "feeds/${name}.tmp"
