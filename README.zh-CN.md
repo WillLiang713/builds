@@ -93,6 +93,7 @@ UPSTREAM_REF=               分支、标签或 commit；为空时使用默认分
 BASE_DEFCONFIG=             手动指定基础 defconfig，通常留空
 LOCAL_UID=                 容器内文件使用的宿主机用户 ID
 LOCAL_GID=                 容器内文件使用的宿主机组 ID
+LAN_IPADDR=                 首次启动 LAN 地址，默认 192.168.6.1
 JOBS=                       编译并行任务数
 BUILD_VERBOSE=0             设置为 1 时输出详细编译日志
 ```
@@ -173,6 +174,8 @@ make shell       # 打开 builder 容器 shell
 已检出但 URL/分支对不上的 feed 目录会被删掉重拉。上游仓库变了会整棵替换 `source/`，避免只改 remote 留下旧的 stock feeds。菜单里选的软件包在 `configs/custom.seed`，不受这次重写影响。
 
 主线默认仍是 24.10（`padavanonly/immortalwrt-mt798x-6.6`）。25.12 默认在 `upstream-25.12` 分支。从 24.10 换到 25.12 时不要保留配置；25.12 使用 `mtwifi-cfg-ucode`，和旧的 Lua `mtwifi-cfg` 冲突。
+
+首次启动会把官方默认的 LAN `192.168.1.1` 改成 `192.168.6.1`（与 padavanonly 24.10 一致）。已经改过的 LAN 地址不会动。failsafe 仍是 `192.168.1.1`。`LAN_IPADDR=` 可关闭改写。
 
 ## 文档
 
