@@ -1,0 +1,28 @@
+#!/bin/sh
+# Align LAN with the padavanonly 24.10 default (192.168.6.1).
+# Official OpenWrt / ImmortalWrt 25.12 generate 192.168.1.1.
+# Placeholder below may be rewritten at build time by sync_rootfs_overlay.
+
+LAN_IPADDR="192.168.6.1"
+
+uci -q get network.lan >/dev/null 2>&1 || exit 0
+
+old="$(uci -q get network.lan.ipaddr | awk '{print $1}')"
+[ -n "$old" ] || old="192.168.1.1"
+
+case "$old" in
+	192.168.1.1|192.168.1.1/*) ;;
+	*) exit 0 ;;
+esac
+
+# Keep CIDR (25.12 config_generate) vs ipaddr+netmask (24.10) style.
+suffix="${old#*/}"
+if [ "$suffix" = "$old" ]; then
+	uci -q set "network.lan.ipaddr=${LAN_IPADDR}"
+else
+	uci -q delete network.lan.ipaddr
+	uci -q add_list "network.lan.ipaddr=${LAN_IPADDR}/${suffix}"
+fi
+
+uci -q commit network
+exit 0

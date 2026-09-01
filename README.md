@@ -118,6 +118,7 @@ UPSTREAM_REF=               branch, tag, or commit; empty uses the default branc
 BASE_DEFCONFIG=             manual base defconfig override; usually empty
 NIKKI_FEED_URL=             compile-time Git feed for building nikki into the image
 NIKKI_OPKG_REPO=            on-device opkg host (default: https://nikkinikki.pages.dev)
+LAN_IPADDR=                 first-boot LAN IPv4; default 192.168.6.1
 JOBS=                       build job count; empty uses nproc
 BUILD_VERBOSE=0             set to 1 for verbose build logs
 ```
@@ -279,6 +280,10 @@ rewrite.
 25.12 defaults live on `upstream-25.12`. When moving from 24.10 to 25.12, do
 not keep settings; 25.12 uses `mtwifi-cfg-ucode`, which conflicts with the old
 Lua `mtwifi-cfg`.
+
+First boot rewrites LAN `192.168.1.1` to `192.168.6.1` (same as padavanonly
+24.10). A custom LAN address is left unchanged. Failsafe still uses
+`192.168.1.1`. Set `LAN_IPADDR=` to keep the upstream address.
 
 ## License
 
