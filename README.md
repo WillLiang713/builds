@@ -259,6 +259,20 @@ make shell       # open a shell in the builder container
 The old `make select-device` and `make select-packages` commands have been
 removed. Use `make device` and `make packages` instead.
 
+## FAQ
+
+### No ethernet and no Wi-Fi after flashing 25.12
+
+Do not keep settings when upgrading from 24.10. 25.12 uses `mtwifi-cfg-ucode`
+instead of the old Lua `mtwifi-cfg`; the two conflict. A 25.12 image built
+against 24.10 feeds, or flashed with 24.10 network/wireless config, leaves
+netifd and the radios down while the status LED still looks normal.
+
+Run `make init` (feeds must be `openwrt-25.12`), rebuild, and flash without
+keeping config. On Cudy TR3000 the LAN port is the 1G jack (`eth1`); the 2.5G
+jack is WAN (`eth0`). Use `192.168.1.1`. If the device is already unreachable,
+recover with failsafe or U-Boot and reflash without keeping config.
+
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for

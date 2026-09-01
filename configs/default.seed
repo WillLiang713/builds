@@ -1,5 +1,7 @@
 # Generated target lines are written by scripts/defconfig.sh.
 # MediaTek vendor WiFi/HNAT/WARP defaults are inherited from BASE_DEFCONFIG.
+# 25.12 wifi helper is mtwifi-cfg-ucode (Lua mtwifi-cfg conflicts; defconfig.sh
+# selects the package that exists in the current source tree).
 # Keep this file focused on project-specific package overlays.
 
 CONFIG_CCACHE=y

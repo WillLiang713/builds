@@ -166,6 +166,14 @@ make shell       # 打开 builder 容器 shell
 
 请改用 WSL2 或 Git Bash，并确认 GNU Make 已安装。不要直接把 PowerShell 作为 Bash 脚本的运行环境。
 
+### 刷完 25.12 后网线没网、Wi-Fi 消失
+
+从 24.10 升到 25.12 时不要保留配置。25.12 的 MTK Wi-Fi 配置工具是 `mtwifi-cfg-ucode`，和旧的 Lua `mtwifi-cfg` 冲突；带着 24.10 的无线/网络配置或 24.10 feeds 编出来的固件，netifd 和无线都起不来，但状态灯仍会亮。
+
+请先 `make init`（确认 feeds 是 `openwrt-25.12`），再重新编译，刷写时选择不保留配置。Cudy TR3000 的 LAN 是 1G 口（`eth1`），2.5G 口是 WAN（`eth0`）；电脑请插 1G 口，默认管理地址 `192.168.1.1`。
+
+若已经刷成无法上网，走 failsafe 或 U-Boot 重新刷入，不要再勾选保留配置。
+
 ## 文档
 
 - [USB IPv6 配置](docs/f50-ipv6.md)
