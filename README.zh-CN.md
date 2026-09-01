@@ -166,6 +166,12 @@ make shell       # 打开 builder 容器 shell
 
 请改用 WSL2 或 Git Bash，并确认 GNU Make 已安装。不要直接把 PowerShell 作为 Bash 脚本的运行环境。
 
+### feeds 必须和当前上游一致
+
+`make init` 会用当前源码的 `feeds.conf.default` 覆盖 `feeds.conf`，只额外追加 nikki。已检出但 URL/分支对不上的 feed 目录会被删掉重拉。上游仓库变了会整棵替换 `source/`，不会只改 remote 留下旧 feeds。
+
+主线默认仍是 24.10（`padavanonly/immortalwrt-mt798x-6.6`）。25.12 默认在 `upstream-25.12` 分支。从 24.10 换到 25.12 时不要保留配置；25.12 使用 `mtwifi-cfg-ucode`，和旧的 Lua `mtwifi-cfg` 冲突。
+
 ## 文档
 
 - [USB IPv6 配置](docs/f50-ipv6.md)

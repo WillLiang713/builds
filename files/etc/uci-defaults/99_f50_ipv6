@@ -44,6 +44,20 @@ ensure_wan_network() {
 	return 0
 }
 
+board_owns_netdev() {
+	local netdev="$1"
+	[ -n "$netdev" ] || return 1
+	[ "$(uci -q get network.wan.device)" = "$netdev" ] && return 0
+	[ "$(uci -q get network.lan.device)" = "$netdev" ] && return 0
+	uci -q show network 2>/dev/null | grep -E '\.ports=|\.ports\[' | grep -Fq "$netdev"
+}
+
+# Never steal the board LAN/WAN port. TR3000 LAN is eth1, WAN is eth0; USB NIC is eth2.
+if board_owns_netdev "$USB_DEVICE"; then
+	logger -t f50-ipv6 "skip USB defaults: ${USB_DEVICE} is already a LAN/WAN port"
+	exit 0
+fi
+
 # --- IPv4 USB WAN (create only if missing; do not override an existing USB) ---
 if ! uci -q get "network.${USB_IPV4_IFACE}" >/dev/null 2>&1; then
 	uci -q batch <<-EOF

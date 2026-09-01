@@ -342,6 +342,30 @@ apply_usb_ipv6_overlay() {
   chmod +x "${script}"
 }
 
+# 25.12 mtwifi-cfg-ucode CONFLICTS with the old Lua mtwifi-cfg. If both end up
+# selected, the Lua helper wins and first boot has no SSIDs and a stuck netifd.
+# No-op on 24.10 trees that do not ship mtwifi-cfg-ucode.
+prefer_mtwifi_cfg_ucode() {
+  local config_file="${SOURCE_DIR}/.config"
+  [[ -f "${config_file}" ]] || return 0
+  [[ -n "$(find_package_makefile mtwifi-cfg-ucode)" ]] || return 0
+
+  if grep -Eq '^CONFIG_PACKAGE_mtwifi-cfg=y$' "${config_file}"; then
+    log "disabling Lua mtwifi-cfg (conflicts with mtwifi-cfg-ucode)"
+  fi
+
+  sed -i \
+    -e '/^CONFIG_PACKAGE_mtwifi-cfg=/d' \
+    -e '/^# CONFIG_PACKAGE_mtwifi-cfg /d' \
+    "${config_file}"
+  printf '# CONFIG_PACKAGE_mtwifi-cfg is not set\n' >> "${config_file}"
+
+  if ! grep -Eq '^CONFIG_PACKAGE_mtwifi-cfg-ucode=y$' "${config_file}"; then
+    sed -i -e '/^CONFIG_PACKAGE_mtwifi-cfg-ucode=/d' -e '/^# CONFIG_PACKAGE_mtwifi-cfg-ucode /d' "${config_file}"
+    printf 'CONFIG_PACKAGE_mtwifi-cfg-ucode=y\n' >> "${config_file}"
+  fi
+}
+
 # Prevent base-files from writing VERSION_REPO/.../nikki into distfeeds.conf.
 disable_nikki_distfeed_config() {
   local config_file="${SOURCE_DIR}/.config"

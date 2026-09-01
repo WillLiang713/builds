@@ -259,6 +259,21 @@ make shell       # open a shell in the builder container
 The old `make select-device` and `make select-packages` commands have been
 removed. Use `make device` and `make packages` instead.
 
+## FAQ
+
+### Feeds must match the current upstream tree
+
+`make init` rewrites `feeds.conf` from the current source `feeds.conf.default`
+and only appends the extra nikki feed. Feed checkouts whose URL or branch no
+longer match are removed and cloned again. If the upstream repository changes,
+the whole `source/` tree is replaced instead of leaving leftover feeds behind
+after a remote URL change.
+
+`main` still defaults to 24.10 (`padavanonly/immortalwrt-mt798x-6.6`). The
+25.12 defaults live on `upstream-25.12`. When moving from 24.10 to 25.12, do
+not keep settings; 25.12 uses `mtwifi-cfg-ucode`, which conflicts with the old
+Lua `mtwifi-cfg`.
+
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for
