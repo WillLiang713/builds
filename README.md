@@ -263,11 +263,17 @@ removed. Use `make device` and `make packages` instead.
 
 ### Feeds must match the current upstream tree
 
-`make init` rewrites `feeds.conf` from the current source `feeds.conf.default`
-and only appends the extra nikki feed. Feed checkouts whose URL or branch no
-longer match are removed and cloned again. If the upstream repository changes,
-the whole `source/` tree is replaced instead of leaving leftover feeds behind
-after a remote URL change.
+`make init` resets stock feeds (`packages`, `luci`, `routing`, `telephony`,
+and `video` when present) to the current source `feeds.conf.default`. Extra
+feeds you add are kept: they are saved in `configs/feeds.extra` (gitignored)
+and merged back on the next init, so they survive a `source/` replacement.
+Nikki is still added automatically if it is not already listed.
+
+Feed checkouts whose URL or branch no longer match are removed and cloned
+again. If the upstream repository changes, the whole `source/` tree is
+replaced instead of leaving leftover stock feeds behind after a remote URL
+change. Packages selected in `configs/custom.seed` are unrelated to this
+rewrite.
 
 `main` still defaults to 24.10 (`padavanonly/immortalwrt-mt798x-6.6`). The
 25.12 defaults live on `upstream-25.12`. When moving from 24.10 to 25.12, do
