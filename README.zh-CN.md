@@ -174,6 +174,12 @@ make shell       # 打开 builder 容器 shell
 
 若已经刷成无法上网，走 failsafe 或 U-Boot 重新刷入，不要再勾选保留配置。
 
+### 自己加的 feed 会保留
+
+`make init` 只会把上游自带的 stock feeds（`packages`、`luci`、`routing`、`telephony`，以及有的话 `video`）重置成当前源码的 `feeds.conf.default`。你自己加的额外 feed 会保留，并写入 `configs/feeds.extra`（该文件已被 git 忽略），下次 init 或 `source/` 被整棵替换后仍会合并回去。nikki 若不在列表里会继续自动追加。
+
+已检出但 URL/分支对不上的 feed 目录会被删掉重拉。上游仓库变了会整棵替换 `source/`，避免只改 remote 留下旧的 stock feeds。菜单里选的软件包在 `configs/custom.seed`，不受这次重写影响。
+
 ## 文档
 
 - [USB IPv6 配置](docs/f50-ipv6.md)

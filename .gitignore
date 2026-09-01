@@ -5,6 +5,7 @@
 
 **/.env
 configs/custom.seed
+configs/feeds.extra
 **/source/
 **/dl/
 **/ccache/

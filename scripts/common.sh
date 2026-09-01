@@ -31,6 +31,7 @@ UI_LANGUAGE="${UI_LANGUAGE:-}"
 
 DEFAULT_SEED="${DEFAULT_SEED:-${WORKSPACE}/configs/default.seed}"
 CUSTOM_SEED="${CUSTOM_SEED:-${WORKSPACE}/configs/custom.seed}"
+EXTRA_FEEDS_FILE="${EXTRA_FEEDS_FILE:-${WORKSPACE}/configs/feeds.extra}"
 DEVICE_SEED_DIR="${DEVICE_SEED_DIR:-${WORKSPACE}/configs/devices}"
 
 NIKKI_FEED_NAME="${NIKKI_FEED_NAME:-nikki}"

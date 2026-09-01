@@ -273,6 +273,20 @@ keeping config. On Cudy TR3000 the LAN port is the 1G jack (`eth1`); the 2.5G
 jack is WAN (`eth0`). Use `192.168.1.1`. If the device is already unreachable,
 recover with failsafe or U-Boot and reflash without keeping config.
 
+### Extra feeds are kept when stock feeds are reset
+
+`make init` resets stock feeds (`packages`, `luci`, `routing`, `telephony`,
+and `video` when present) to the current source `feeds.conf.default`. Extra
+feeds you add are kept: they are saved in `configs/feeds.extra` (gitignored)
+and merged back on the next init, so they survive a `source/` replacement.
+Nikki is still added automatically if it is not already listed.
+
+Feed checkouts whose URL or branch no longer match are removed and cloned
+again. If the upstream repository changes, the whole `source/` tree is
+replaced instead of leaving leftover stock feeds behind after a remote URL
+change. Packages selected in `configs/custom.seed` are unrelated to this
+rewrite.
+
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for
