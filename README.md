@@ -118,6 +118,7 @@ UPSTREAM_REF=               branch, tag, or commit; defaults to 25.12
 BASE_DEFCONFIG=             manual base defconfig override; usually empty
 NIKKI_FEED_URL=             compile-time Git feed for building nikki into the image
 NIKKI_OPKG_REPO=            on-device opkg host (default: https://nikkinikki.pages.dev)
+LAN_IPADDR=                 first-boot LAN IPv4; default 192.168.6.1
 JOBS=                       build job count; empty uses nproc
 BUILD_VERBOSE=0             set to 1 for verbose build logs
 ```
@@ -270,8 +271,9 @@ netifd and the radios down while the status LED still looks normal.
 
 Run `make init` (feeds must be `openwrt-25.12`), rebuild, and flash without
 keeping config. On Cudy TR3000 the LAN port is the 1G jack (`eth1`); the 2.5G
-jack is WAN (`eth0`). Use `192.168.1.1`. If the device is already unreachable,
-recover with failsafe or U-Boot and reflash without keeping config.
+jack is WAN (`eth0`). Management address is `192.168.6.1`. If the device is
+already unreachable, recover with failsafe (`192.168.1.1`) or U-Boot and
+reflash without keeping config.
 
 ### Extra feeds are kept when stock feeds are reset
 
@@ -286,6 +288,12 @@ again. If the upstream repository changes, the whole `source/` tree is
 replaced instead of leaving leftover stock feeds behind after a remote URL
 change. Packages selected in `configs/custom.seed` are unrelated to this
 rewrite.
+
+### LAN address is 192.168.6.1
+
+First boot rewrites the official 25.12 LAN `192.168.1.1` to `192.168.6.1`
+(same as padavanonly 24.10). A custom LAN address is left unchanged. Failsafe
+still uses `192.168.1.1`. Set `LAN_IPADDR=` to keep the upstream address.
 
 ## License
 

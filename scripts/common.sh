@@ -54,6 +54,10 @@ USB_DEVICE="${USB_DEVICE:-eth2}"
 USB_IPV4_IFACE="${USB_IPV4_IFACE:-USB}"
 USB_IPV6_IFACE="${USB_IPV6_IFACE:-USB6}"
 
+# First-boot LAN address. Empty / 0 / off leaves the upstream default
+# (192.168.1.1 on official 25.12, 192.168.6.1 on padavanonly 24.10).
+LAN_IPADDR="${LAN_IPADDR:-192.168.6.1}"
+
 JOBS="${JOBS:-$(nproc 2>/dev/null || printf '1')}"
 BUILD_VERBOSE="${BUILD_VERBOSE:-0}"
 
@@ -313,6 +317,7 @@ sync_rootfs_overlay() {
   fi
 
   apply_usb_ipv6_overlay "${dst}"
+  apply_lan_address_overlay "${dst}"
 }
 
 # Bake or strip the USB IPv6 first-boot defaults under the synced rootfs overlay.
@@ -340,6 +345,28 @@ apply_usb_ipv6_overlay() {
     -e "s|^USB_IPV4_IFACE=.*|USB_IPV4_IFACE=\"${USB_IPV4_IFACE}\"|" \
     -e "s|^USB_IPV6_IFACE=.*|USB_IPV6_IFACE=\"${USB_IPV6_IFACE}\"|" \
     "${script}"
+  chmod +x "${script}"
+}
+
+# Bake or strip the LAN address first-boot script under the synced overlay.
+apply_lan_address_overlay() {
+  local dst="$1"
+  local script="${dst}/etc/uci-defaults/99_lan_address"
+
+  case "${LAN_IPADDR}" in
+    ""|0|off|OFF|no|NO)
+      if [[ -f "${script}" ]]; then
+        log "LAN_IPADDR=${LAN_IPADDR}: removing ${script}"
+        rm -f "${script}"
+      fi
+      return 0
+      ;;
+  esac
+
+  [[ -f "${script}" ]] || return 0
+
+  log "enabling LAN address default: ${LAN_IPADDR}"
+  sed -i -e "s|^LAN_IPADDR=.*|LAN_IPADDR=\"${LAN_IPADDR}\"|" "${script}"
   chmod +x "${script}"
 }
 
