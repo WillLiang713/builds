@@ -94,9 +94,12 @@ BASE_DEFCONFIG=             手动指定基础 defconfig，通常留空
 LOCAL_UID=                 容器内文件使用的宿主机用户 ID
 LOCAL_GID=                 容器内文件使用的宿主机组 ID
 LAN_IPADDR=                 首次启动 LAN 地址，默认 192.168.6.1
+TR3000_V1_UBI=112m          Cudy TR3000 v1 普通版 UBI：112m 为 Weekdaycare 三分区默认扩容，122m 为最大分区，64m 为上游原厂 64MB
 JOBS=                       编译并行任务数
 BUILD_VERBOSE=0             设置为 1 时输出详细编译日志
 ```
+
+`cudy_tr3000-v1` 默认按 Weekdaycare multi-layout 的 112M UBI（`114688k` / `0x7000000`）改写，分区仍是 stock/custom：NMBM、FIP 在 MTD。不会改 `cudy_tr3000-v1-ubootmod`（那是另一套 FIT 启动链）。刷写前需已安装 Weekdaycare 三分区 U-Boot 并选择 `112m` 布局；不要刷到原厂 64MB UBI 上。
 
 Linux 用户可以用 id -u 和 id -g 查看自己的用户和组 ID，并将结果填入 .env 的 LOCAL_UID 和 LOCAL_GID，避免容器生成的文件属于错误的用户。
 

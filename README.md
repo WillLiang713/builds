@@ -119,6 +119,7 @@ BASE_DEFCONFIG=             manual base defconfig override; usually empty
 NIKKI_FEED_URL=             compile-time Git feed for building nikki into the image
 NIKKI_OPKG_REPO=            on-device opkg host (default: https://nikkinikki.pages.dev)
 LAN_IPADDR=                 first-boot LAN IPv4; default 192.168.6.1
+TR3000_V1_UBI=112m          Cudy TR3000 v1 stock UBI: 112m Weekdaycare layout (default), 122m, or 64m
 JOBS=                       build job count; empty uses nproc
 BUILD_VERBOSE=0             set to 1 for verbose build logs
 ```
@@ -187,6 +188,22 @@ USB_IPV6_IFACE=USB6
 This creates/updates `USB` (IPv4 DHCP if missing), `USB6` (DHCPv6 + extendprefix),
 LAN `ip6assign=64`, odhcpd NDP relay, and adds both interfaces to the firewall
 `wan` zone. Set `USB_IPV6_ENABLE=0` to omit the first-boot script from the image.
+
+### Cudy TR3000 v1 UBI layout
+
+The stock profile `cudy_tr3000-v1` is rewritten to Weekdaycare's 112M
+multi-layout (NMBM, FIP still in MTD, UBI `114688k` / `0x7000000`). This is
+the same partition table as U-Boot layout label `112m`, not the OpenWrt
+ubootmod FIT boot chain (`cudy_tr3000-v1-ubootmod` is left unchanged).
+
+Flash this image only after the Weekdaycare multi-layout U-Boot is installed
+and `112m` is selected. It will not fit the upstream 64MB stock UBI.
+
+```text
+TR3000_V1_UBI=112m    default; Weekdaycare 112M multi-layout
+TR3000_V1_UBI=122m    Weekdaycare max 122M layout
+TR3000_V1_UBI=64m     keep Chasey/upstream stock 64MB UBI
+```
 
 Default package configuration lives in:
 

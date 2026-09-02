@@ -10,6 +10,7 @@ if [[ "${1:-}" == "--raw" ]]; then
 fi
 
 ensure_filogic_image_file
+apply_tr3000_v1_stock_ubi_layout
 
 awk -v raw="${raw}" '
   function trim(s) {

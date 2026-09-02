@@ -6,6 +6,7 @@ source "${SCRIPT_DIR}/common.sh"
 
 ensure_dirs
 ensure_source_tree
+apply_tr3000_v1_stock_ubi_layout
 require_device_profile
 verify_profile_exists "${DEVICE_PROFILE}" || die "DEVICE_PROFILE was not found in upstream Filogic targets: ${DEVICE_PROFILE}"
 

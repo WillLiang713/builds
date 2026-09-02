@@ -54,6 +54,11 @@ USB_DEVICE="${USB_DEVICE:-eth2}"
 USB_IPV4_IFACE="${USB_IPV4_IFACE:-USB}"
 USB_IPV6_IFACE="${USB_IPV6_IFACE:-USB6}"
 
+# Cudy TR3000 v1 stock UBI. Default 112m matches Weekdaycare multi-layout
+# (NMBM, FIP still in MTD, U-Boot layout label "112m"). Never applied to
+# cudy_tr3000-v1-ubootmod, which is a separate FIT boot chain.
+TR3000_V1_UBI="${TR3000_V1_UBI:-112m}"
+
 # First-boot LAN address. Empty / 0 / off leaves the upstream default
 # (192.168.1.1 on official 25.12, 192.168.6.1 on padavanonly 24.10).
 LAN_IPADDR="${LAN_IPADDR:-192.168.6.1}"
@@ -118,6 +123,107 @@ ensure_filogic_image_file() {
   local file
   file="$(filogic_image_file)"
   [[ -f "${file}" ]] || die "Filogic device definitions not found. Run: make"
+}
+
+tr3000_v1_ubi_mode() {
+  case "${TR3000_V1_UBI}" in
+    112m|112|1|yes|true|on|ON|Yes|True) printf '112m\n' ;;
+    122m|122) printf '122m\n' ;;
+    64m|64|stock|0|off|OFF|no|NO) printf '64m\n' ;;
+    *) die "unsupported TR3000_V1_UBI: ${TR3000_V1_UBI} (use 112m, 122m, or 64m)" ;;
+  esac
+}
+
+# Rewrite stock cudy_tr3000-v1 UBI to Weekdaycare 112m (or 122m / stock 64m).
+# Leaves cudy_tr3000-v1-ubootmod (FIT) and the 256MB profile untouched.
+apply_tr3000_v1_stock_ubi_layout() {
+  local dts mk mode tmp ubi_hex ubi_k variant model current_ubi current_size current_variant changed=0
+  dts="${SOURCE_DIR}/target/linux/mediatek/dts/mt7981b-cudy-tr3000-v1.dts"
+  mk="$(filogic_image_file)"
+  [[ -f "${dts}" && -f "${mk}" ]] || return 0
+
+  mode="$(tr3000_v1_ubi_mode)"
+  case "${mode}" in
+    112m)
+      ubi_hex="0x7000000"
+      ubi_k="114688k"
+      variant="v1 (112M multi-layout)"
+      model="Cudy TR3000 v1 (112M multi-layout)"
+      ;;
+    122m)
+      ubi_hex="0x7a40000"
+      ubi_k="125184k"
+      variant="v1 (122M multi-layout)"
+      model="Cudy TR3000 v1 (122M multi-layout)"
+      ;;
+    *)
+      ubi_hex="0x4000000"
+      ubi_k="65536k"
+      variant="v1"
+      model="Cudy TR3000 v1"
+      ;;
+  esac
+
+  if grep -Eq 'reg = <0x5c0000 0x[0-9a-fA-F]+>;' "${dts}"; then
+    current_ubi="$(sed -nE 's/.*reg = <0x5c0000 (0x[0-9a-fA-F]+)>;.*/\1/p' "${dts}" | head -n1)"
+    if [[ "${current_ubi}" != "${ubi_hex}" ]]; then
+      sed -i -E "s/reg = <0x5c0000 0x[0-9a-fA-F]+>;/reg = <0x5c0000 ${ubi_hex}>;/" "${dts}"
+      changed=1
+    fi
+  fi
+  if grep -Eq 'model = "Cudy TR3000 v1' "${dts}"; then
+    if ! grep -Fq "model = \"${model}\";" "${dts}"; then
+      sed -i -E "s/model = \"Cudy TR3000 v1[^\"]*\"/model = \"${model}\"/" "${dts}"
+      changed=1
+    fi
+  fi
+
+  current_size="$(
+    awk '
+      $0 == "define Device/cudy_tr3000-v1" { in_block = 1; next }
+      in_block && /^[[:space:]]*IMAGE_SIZE[[:space:]]*:=/ {
+        value = $0
+        sub(/^[^:]+:=[[:space:]]*/, "", value)
+        print value
+        exit
+      }
+      in_block && /^endef/ { exit }
+    ' "${mk}"
+  )"
+  current_variant="$(
+    awk '
+      $0 == "define Device/cudy_tr3000-v1" { in_block = 1; next }
+      in_block && /^[[:space:]]*DEVICE_VARIANT[[:space:]]*:=/ {
+        value = $0
+        sub(/^[^:]+:=[[:space:]]*/, "", value)
+        print value
+        exit
+      }
+      in_block && /^endef/ { exit }
+    ' "${mk}"
+  )"
+  if [[ -n "${current_size}" && ( "${current_size}" != "${ubi_k}" || "${current_variant}" != "${variant}" ) ]]; then
+    tmp="$(mktemp)"
+    awk -v size="${ubi_k}" -v variant="${variant}" '
+      $0 == "define Device/cudy_tr3000-v1" { in_block = 1 }
+      in_block && /^[[:space:]]*IMAGE_SIZE[[:space:]]*:=/ {
+        print "  IMAGE_SIZE := " size
+        next
+      }
+      in_block && /^[[:space:]]*DEVICE_VARIANT[[:space:]]*:=/ {
+        print "  DEVICE_VARIANT := " variant
+        next
+      }
+      in_block && /^endef/ { in_block = 0 }
+      { print }
+    ' "${mk}" > "${tmp}"
+    mv "${tmp}" "${mk}"
+    changed=1
+  fi
+
+  if (( changed )); then
+    log "Cudy TR3000 v1 stock UBI layout: ${mode} (${ubi_k}, ${ubi_hex}); ubootmod/FIT unchanged"
+  fi
 }
 
 require_device_profile() {
