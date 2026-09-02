@@ -39,21 +39,43 @@ for name in "${shared_files[@]}"; do
   fi
 done
 
-# Device images / manifests / bootloader artifacts named with this profile only.
-# OpenWrt leaves other devices' leftovers under the same filogic/ directory;
-# never rsync the whole tree into a per-device output folder.
-shopt -s nullglob
-device_files=("${target_output}/"*"${DEVICE_PROFILE}"*)
-shopt -u nullglob
+# Copy the exact image list for this profile. A substring glob is unsafe here:
+# cudy_tr3000-v1 also matches cudy_tr3000-v1-ubootmod, and OpenWrt keeps stale
+# images from previous builds in the shared target output directory.
+profiles_file="${target_output}/profiles.json"
+[[ -f "${profiles_file}" ]] || die "profiles.json not found under ${target_output}"
 
-if (( ${#device_files[@]} == 0 )); then
-  die "no firmware artifacts found for profile ${DEVICE_PROFILE} under ${target_output}"
-fi
+mapfile -t device_file_names < <(python3 - "${profiles_file}" "${DEVICE_PROFILE}" <<'PY'
+import json
+import sys
 
-for src in "${device_files[@]}"; do
-  [[ -e "${src}" ]] || continue
-  # Skip directories accidentally matching the profile name.
-  [[ -f "${src}" ]] || continue
+profiles_file, profile = sys.argv[1], sys.argv[2]
+with open(profiles_file, encoding="utf-8") as f:
+    data = json.load(f)
+
+profile_data = data.get("profiles", {}).get(profile)
+if not isinstance(profile_data, dict):
+    raise SystemExit(f"profile {profile!r} missing from profiles.json")
+
+names = {
+    image.get("name")
+    for image in profile_data.get("images", [])
+    if isinstance(image, dict) and isinstance(image.get("name"), str)
+}
+image_prefix = profile_data.get("image_prefix")
+if isinstance(image_prefix, str):
+    names.add(f"{image_prefix}.manifest")
+
+for name in sorted(names):
+    print(name)
+PY
+)
+
+(( ${#device_file_names[@]} > 0 )) || die "no firmware artifacts listed for profile ${DEVICE_PROFILE}"
+
+for name in "${device_file_names[@]}"; do
+  src="${target_output}/${name}"
+  [[ -f "${src}" ]] || die "profile artifact not found: ${src}"
   cp -a "${src}" "${firmware_dest}/"
   copied=$((copied + 1))
 done
@@ -64,8 +86,8 @@ if [[ -d "${target_output}/packages" ]]; then
 fi
 
 # Keep only this device in profiles.json when the file exists.
-if [[ -f "${target_output}/profiles.json" ]]; then
-  python3 - "${target_output}/profiles.json" "${firmware_dest}/profiles.json" "${DEVICE_PROFILE}" <<'PY'
+if [[ -f "${profiles_file}" ]]; then
+  python3 - "${profiles_file}" "${firmware_dest}/profiles.json" "${DEVICE_PROFILE}" <<'PY'
 import json
 import sys
 
