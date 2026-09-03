@@ -34,6 +34,12 @@ CUSTOM_SEED="${CUSTOM_SEED:-${WORKSPACE}/configs/custom.seed}"
 EXTRA_FEEDS_FILE="${EXTRA_FEEDS_FILE:-${WORKSPACE}/configs/feeds.extra}"
 DEVICE_SEED_DIR="${DEVICE_SEED_DIR:-${WORKSPACE}/configs/devices}"
 
+NIKKI_FEED_NAME="${NIKKI_FEED_NAME:-nikki}"
+NIKKI_FEED_URL="${NIKKI_FEED_URL:-https://github.com/nikkinikki-org/OpenWrt-nikki.git}"
+NIKKI_FEED_BRANCH="${NIKKI_FEED_BRANCH:-main}"
+NIKKI_MIHOMO_PROVIDER="${NIKKI_MIHOMO_PROVIDER:-mihomo-meta}"
+# Official signed binary repo used on-device by apk/opkg (not the compile-time Git feed).
+NIKKI_OPKG_REPO="${NIKKI_OPKG_REPO:-https://nikkinikki.pages.dev}"
 ROOTFS_FILES_DIR="${ROOTFS_FILES_DIR:-${WORKSPACE}/files}"
 
 # LuCI app: Tokisaki-Galaxy community panel; daemon still comes from packages feed.
@@ -359,11 +365,39 @@ find_package_makefile() {
   done
 }
 
+select_nikki_mihomo_provider() {
+  case "${NIKKI_MIHOMO_PROVIDER}" in
+    mihomo-meta|mihomo-alpha) ;;
+    *) die "unsupported NIKKI_MIHOMO_PROVIDER: ${NIKKI_MIHOMO_PROVIDER}" ;;
+  esac
+
+  local package_dir="${SOURCE_DIR}/package/feeds/${NIKKI_FEED_NAME}"
+  [[ -d "${package_dir}" ]] || return 0
+
+  local changed=0
+  local provider
+  for provider in mihomo-meta mihomo-alpha; do
+    [[ "${provider}" == "${NIKKI_MIHOMO_PROVIDER}" ]] && continue
+
+    if [[ -e "${package_dir}/${provider}" || -L "${package_dir}/${provider}" ]]; then
+      log "disabling nikki mihomo provider: ${provider}"
+      rm -f "${package_dir:?}/${provider}"
+      rm -f "${SOURCE_DIR}/tmp/info/.packageinfo-feeds_${NIKKI_FEED_NAME}_${provider}"
+      changed=1
+    fi
+  done
+
+  if (( changed )); then
+    rm -f "${SOURCE_DIR}/tmp/.config-package.in"
+  fi
+}
+
 # OpenWrt copies $(TOPDIR)/files onto the rootfs. Keep SOURCE_DIR/files in sync
-# with the project overlay (first-boot defaults).
+# with the project overlay (signed nikki keys + first-boot feed setup).
 sync_rootfs_overlay() {
   local src="${ROOTFS_FILES_DIR}"
   local dst="${SOURCE_DIR}/files"
+  local feed_script
 
   [[ -d "${src}" ]] || return 0
 
@@ -374,6 +408,11 @@ sync_rootfs_overlay() {
 
   if [[ -d "${dst}/etc/uci-defaults" ]]; then
     find "${dst}/etc/uci-defaults" -type f -exec chmod +x {} +
+  fi
+
+  feed_script="${dst}/etc/uci-defaults/99_runtime_feeds"
+  if [[ -f "${feed_script}" && "${NIKKI_OPKG_REPO}" != "https://nikkinikki.pages.dev" ]]; then
+    sed -i "s|https://nikkinikki.pages.dev|${NIKKI_OPKG_REPO}|g" "${feed_script}"
   fi
 
   apply_usb_ipv6_overlay "${dst}"
@@ -454,8 +493,8 @@ prefer_mtwifi_cfg_ucode() {
 }
 
 # Prevent base-files from writing VERSION_REPO/.../<feed> into distfeeds.
-# ImmortalWrt does not publish the OpenWrt video feed. Also drop leftover
-# nikki distfeeds if an old extra feed is still in the tree.
+# ImmortalWrt mirrors do not host third-party nikki, and they do not publish
+# the OpenWrt video feed.
 disable_feed_in_distfeeds() {
   local feed="$1"
   local config_file="${SOURCE_DIR}/.config"

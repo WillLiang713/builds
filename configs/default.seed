@@ -34,10 +34,12 @@ CONFIG_PACKAGE_luci-theme-argon=y
 CONFIG_PACKAGE_luci-app-turboacc-mtk=y
 CONFIG_PACKAGE_luci-i18n-turboacc-mtk-zh-cn=y
 
-# OpenClash from the ImmortalWrt luci feed (apk-upgradable on Vsean).
-# The Meta/Mihomo core is not in the mirror; download it from the OpenClash UI.
-CONFIG_PACKAGE_luci-app-openclash=y
-# Drop leftover nikki distfeeds if an old extra feed is still in the tree.
+CONFIG_PACKAGE_nikki=y
+CONFIG_PACKAGE_luci-app-nikki=y
+CONFIG_PACKAGE_luci-i18n-nikki-zh-cn=y
+# Keep nikki out of distfeeds. OpenWrt would otherwise publish it under
+# VERSION_REPO (.../packages/$ARCH/nikki), which ImmortalWrt mirrors do not host.
+# Runtime apk/opkg uses nikkinikki.pages.dev via files/etc/uci-defaults/99_runtime_feeds.
 # CONFIG_FEED_nikki is not set
 # ImmortalWrt does not publish the OpenWrt video feed; leaving it enabled makes
 # apk update fail (wget error 8 / unexpected EOF) on Vsean and every other

@@ -1,7 +1,6 @@
-# 透明代理与 Tailscale CGNAT 地址冲突排障
+# Nikki 路由器代理与 Tailscale CGNAT 地址冲突排障
 
 本文记录 `home` 路由器执行软件源更新失败时的诊断结论、验证方法和处理方案。
-当前默认代理是 OpenClash；同一类透明代理（以前的 Nikki 也一样）都会触发。
 
 ## 问题结论
 
@@ -28,7 +27,7 @@ iifname != "tailscale0*" ip saddr 100.64.0.0/10 drop
 ```text
 apk/opkg 发起连接
   -> 使用 PPPoE 地址 100.69.240.221 作为源地址
-  -> OpenClash「路由器本机代理」将连接 REDIRECT 到本地 Clash 端口
+  -> Nikki“路由器代理”将连接 REDIRECT 到本地 :7891
   -> 数据包从 lo 进入 INPUT
   -> Tailscale 发现源地址属于 100.64.0.0/10，但入口不是 tailscale0
   -> ts-input 反欺骗规则 DROP
@@ -43,30 +42,30 @@ apk/opkg 发起连接
 LuCI 路径：
 
 ```text
-OpenClash -> 插件设置 -> 路由器本机代理 -> 关闭
+Nikki -> 代理配置 -> 路由器代理 -> 取消“启用”
 ```
 
-该设置只关闭路由器自身的透明代理，`apk`、`wget`、`curl` 等本机进程会直接从 WAN 发出。局域网设备仍可继续走 OpenClash。也可在访问控制里把 `100.64.0.0/10` 加入不走代理的网段。
+该设置只关闭路由器自身的透明代理，`apk`、`wget`、`curl` 等本机进程会直接从 WAN 发出。“局域网代理”是独立开关，电脑和手机仍可继续使用 Nikki。
 
 命令行对应操作：
 
 ```sh
-uci set openclash.@openclash[0].router_self_proxy='0'
-uci commit openclash
-/etc/init.d/openclash restart
+uci set nikki.proxy.router_proxy='0'
+uci commit nikki
+/etc/init.d/nikki restart
 ```
 
 恢复路由器本机代理：
 
 ```sh
-uci set openclash.@openclash[0].router_self_proxy='1'
-uci commit openclash
-/etc/init.d/openclash restart
+uci set nikki.proxy.router_proxy='1'
+uci commit nikki
+/etc/init.d/nikki restart
 ```
 
 ## 方案二：保留本机代理并放行当前 WAN 地址
 
-如果必须让路由器本机流量经过 OpenClash，可以在 `ts-input` 的 DROP 规则前，精确放行：
+如果必须让路由器本机流量经过 Nikki，可以在 `ts-input` 的 DROP 规则前，精确放行：
 
 - 入口接口为 `lo`；
 - 源地址为当前 PPPoE WAN 地址；

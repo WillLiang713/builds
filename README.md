@@ -116,23 +116,34 @@ UI_LANGUAGE=                interface language: zh_CN or en; empty prompts on fi
 UPSTREAM_REPO=              upstream source repository; defaults to chasey-dev/immortalwrt-mt798x-rebase
 UPSTREAM_REF=               branch, tag, or commit; defaults to 25.12
 BASE_DEFCONFIG=             manual base defconfig override; usually empty
+NIKKI_FEED_URL=             compile-time Git feed for building nikki into the image
+NIKKI_OPKG_REPO=            on-device apk/opkg host (default: https://nikkinikki.pages.dev)
 LAN_IPADDR=                 first-boot LAN IPv4; default 192.168.6.1
 TR3000_V1_UBI=112m          Cudy TR3000 v1 stock UBI: 112m Weekdaycare layout (default), 122m, or 64m
 JOBS=                       build job count; empty uses nproc
 BUILD_VERBOSE=0             set to 1 for verbose build logs
 ```
 
-### OpenClash
+### Nikki package feeds
 
-The default proxy is `luci-app-openclash` from the ImmortalWrt `luci` feed, so
-`apk upgrade` on the device uses the same Vsean/ImmortalWrt mirrors as the rest
-of the image. Download the Meta/Mihomo core from the OpenClash UI after first
-boot; that binary is not in the ImmortalWrt package index.
+Two different feeds are involved:
 
-ImmortalWrt inherits OpenWrt's `video` feed in `feeds.conf.default` but never
-publishes `video/packages.adb`, so `apk update` fails if that line is left in
-distfeeds. This builder disables `CONFIG_FEED_video` and first boot strips any
-leftover `video` line via `files/etc/uci-defaults/99_runtime_feeds`.
+| Stage | Variable / mechanism | Purpose |
+|-------|----------------------|---------|
+| Compile | `NIKKI_FEED_URL` (GitHub `OpenWrt-nikki`) | Build packages into the firmware |
+| Runtime apk/opkg | `NIKKI_OPKG_REPO` (`nikkinikki.pages.dev`) | Update packages on the device |
+
+OpenWrt would otherwise add a `distfeeds` entry for feed name `nikki` under
+`VERSION_REPO` (for example an ImmortalWrt mirror such as Vsean). That path
+does not host Nikki's third-party packages. ImmortalWrt also inherits OpenWrt's
+`video` feed in `feeds.conf.default` but never publishes `video/packages.adb`,
+so `apk update` fails on every ImmortalWrt mirror. This builder disables
+`CONFIG_FEED_nikki` and `CONFIG_FEED_video`, bakes the signed Nikki keys, and
+installs `files/etc/uci-defaults/99_runtime_feeds`.
+
+First boot strips `video` from distfeeds and writes the official Nikki feed
+(including mihomo) for apk on 25.12 (`/etc/apk/repositories.d/nikki.list`) or
+opkg on 24.10.
 
 ### Tailscale
 
@@ -287,7 +298,7 @@ mirrors (for example SJTU) sync it, but those packages are signed with
 OpenWrt keys and must not be mixed into this ImmortalWrt image.
 
 New images disable `CONFIG_FEED_video` and strip any leftover `video` line on
-first boot. OpenClash itself is on the ImmortalWrt `luci` feed (Vsean).
+first boot. Nikki/mihomo updates use `nikkinikki.pages.dev`, not Vsean.
 
 Already-flashed devices can sysupgrade this image (the new
 `99_runtime_feeds` script still runs if settings are kept) or edit the router
@@ -304,8 +315,7 @@ apk update
 and `video` when present) to the current source `feeds.conf.default`. Extra
 feeds you add are kept: they are saved in `configs/feeds.extra` (gitignored)
 and merged back on the next init, so they survive a `source/` replacement.
-A leftover `nikki` extra feed from older builder versions is dropped;
-OpenClash comes from the stock `luci` feed.
+Nikki is still added automatically if it is not already listed.
 
 Feed checkouts whose URL or branch no longer match are removed and cloned
 again. If the upstream repository changes, the whole `source/` tree is

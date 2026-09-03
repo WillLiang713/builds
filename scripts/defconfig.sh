@@ -22,6 +22,7 @@ mapfile -t seed_files < <(selected_seed_files)
 
 config_symbol="CONFIG_TARGET_mediatek_filogic_DEVICE_${DEVICE_PROFILE}"
 
+select_nikki_mihomo_provider
 # Keep Tailscale LuCI available even if the user skipped a fresh make init.
 if [[ ! -f "${SOURCE_DIR}/package/luci-app-tailscale-community/Makefile" ]]; then
   ensure_luci_app_tailscale
@@ -112,7 +113,7 @@ required_symbols=(
   CONFIG_PACKAGE_kmod-warp
   "CONFIG_PACKAGE_${wifi_helper_pkg}"
   CONFIG_PACKAGE_luci-app-mtwifi-cfg
-  CONFIG_PACKAGE_luci-app-openclash
+  CONFIG_PACKAGE_luci-app-nikki
   CONFIG_PACKAGE_luci-app-upnp
   CONFIG_PACKAGE_miniupnpd-nftables
   CONFIG_PACKAGE_tailscale

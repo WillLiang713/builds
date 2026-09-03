@@ -18,6 +18,11 @@ services:
       UPSTREAM_REPO: ${UPSTREAM_REPO:-https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git}
       UPSTREAM_REF: ${UPSTREAM_REF:-25.12}
       DEVICE_PROFILE: ${DEVICE_PROFILE:-}
+      NIKKI_FEED_NAME: ${NIKKI_FEED_NAME:-nikki}
+      NIKKI_FEED_URL: ${NIKKI_FEED_URL:-https://github.com/nikkinikki-org/OpenWrt-nikki.git}
+      NIKKI_FEED_BRANCH: ${NIKKI_FEED_BRANCH:-main}
+      NIKKI_MIHOMO_PROVIDER: ${NIKKI_MIHOMO_PROVIDER:-mihomo-meta}
+      NIKKI_OPKG_REPO: ${NIKKI_OPKG_REPO:-https://nikkinikki.pages.dev}
       TAILSCALE_LUCI_URL: ${TAILSCALE_LUCI_URL:-https://github.com/Tokisaki-Galaxy/luci-app-tailscale-community.git}
       TAILSCALE_LUCI_BRANCH: ${TAILSCALE_LUCI_BRANCH:-master}
       USB_IPV6_ENABLE: ${USB_IPV6_ENABLE:-1}
