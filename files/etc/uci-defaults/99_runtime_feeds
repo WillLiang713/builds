@@ -1,0 +1,25 @@
+#!/bin/sh
+# First-boot package feeds for apk (25.12) and opkg (24.10).
+#
+# ImmortalWrt's Chinese defaults rewrite VERSION_REPO to Vsean, but
+# ImmortalWrt does not publish a video feed (mirrors 404). Strip that
+# line so apk update does not fail. Do not retarget video at OpenWrt
+# mirrors: signatures and package builds differ.
+#
+# Runs after 99-default-settings-chinese (ASCII '_' > '-').
+
+if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
+	sed -i \
+		-e '/\/video\//d' \
+		-e '/\/video$/d' \
+		/etc/apk/repositories.d/distfeeds.list
+fi
+
+if [ -f /etc/opkg/distfeeds.conf ]; then
+	sed -i \
+		-e '/_video[[:space:]]/d' \
+		-e '/\/video$/d' \
+		/etc/opkg/distfeeds.conf
+fi
+
+exit 0

@@ -178,9 +178,28 @@ make shell       # 打开 builder 容器 shell
 
 若已经刷成无法上网，走 failsafe 或 U-Boot 重新刷入，不要再勾选保留配置。
 
+### apk update 报 video 源 unexpected end of file
+
+ImmortalWrt 首次启动的中国区脚本会把软件源改成 Vsean
+（`https://mirrors.vsean.net/openwrt`）。**ImmortalWrt 官方就不提供 `video` 源**
+（GPU / Wayland / GTK 一类包），所以南大、中科大、清华、北大、交大、北外等
+ImmortalWrt 国内镜像同样是 404。OpenWrt 官方有 `video`，国内个别 OpenWrt
+镜像（例如交大）也会同步，但签名密钥和 ImmortalWrt 不同，不能接到这套固件上。
+
+新固件会关掉 `CONFIG_FEED_video`，首次启动再从 distfeeds 里删掉 `video`。
+默认代理是 ImmortalWrt `luci` 源里的 OpenClash，走 Vsean 即可更新面板。
+
+已经刷过的机器可以刷入这次编出来的固件（保留配置时新的 `99_runtime_feeds`
+仍会执行），或在路由器上手动删掉 video 行：
+
+```sh
+sed -i -e '/\/video\//d' -e '/\/video$/d' /etc/apk/repositories.d/distfeeds.list
+apk update
+```
+
 ### 自己加的 feed 会保留
 
-`make init` 只会把上游自带的 stock feeds（`packages`、`luci`、`routing`、`telephony`，以及有的话 `video`）重置成当前源码的 `feeds.conf.default`。你自己加的额外 feed 会保留，并写入 `configs/feeds.extra`（该文件已被 git 忽略），下次 init 或 `source/` 被整棵替换后仍会合并回去。nikki 若不在列表里会继续自动追加。
+`make init` 只会把上游自带的 stock feeds（`packages`、`luci`、`routing`、`telephony`，以及有的话 `video`）重置成当前源码的 `feeds.conf.default`。你自己加的额外 feed 会保留，并写入 `configs/feeds.extra`（该文件已被 git 忽略），下次 init 或 `source/` 被整棵替换后仍会合并回去。以前自动追加的 nikki extra feed 会被丢掉，改用 luci 源里的 OpenClash。
 
 已检出但 URL/分支对不上的 feed 目录会被删掉重拉。上游仓库变了会整棵替换 `source/`，避免只改 remote 留下旧的 stock feeds。菜单里选的软件包在 `configs/custom.seed`，不受这次重写影响。
 
@@ -193,7 +212,7 @@ make shell       # 打开 builder 容器 shell
 - [USB IPv6 配置](docs/f50-ipv6.md)
 - [OpenWrt 使用说明](docs/openwrt.md)
 - [去广告说明](docs/anti-ad.md)
-- [Nikki 与 Tailscale CGNAT 冲突排障](docs/nikki-tailscale-cgnat.md)
+- [OpenClash 与 Tailscale CGNAT 冲突排障](docs/nikki-tailscale-cgnat.md)
 
 ## 许可证
 

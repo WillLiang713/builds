@@ -22,7 +22,6 @@ mapfile -t seed_files < <(selected_seed_files)
 
 config_symbol="CONFIG_TARGET_mediatek_filogic_DEVICE_${DEVICE_PROFILE}"
 
-select_nikki_mihomo_provider
 # Keep Tailscale LuCI available even if the user skipped a fresh make init.
 if [[ ! -f "${SOURCE_DIR}/package/luci-app-tailscale-community/Makefile" ]]; then
   ensure_luci_app_tailscale
@@ -82,17 +81,21 @@ done
 } > "${SOURCE_DIR}/.config"
 
 run_make defconfig
-# FEED_nikki defaults to y once the src-git feed exists; force it off so base-files
-# does not emit VERSION_REPO/.../nikki into distfeeds.conf.
+# FEED_nikki/video default to y once those src-git feeds exist. Force them off so
+# base-files does not emit VERSION_REPO distfeeds ImmortalWrt mirrors do not host.
 disable_nikki_distfeed_config
+disable_video_distfeed_config
 prefer_mtwifi_cfg_ucode
 run_make defconfig
 disable_nikki_distfeed_config
+disable_video_distfeed_config
 prefer_mtwifi_cfg_ucode
 
-if grep -Eq '^CONFIG_FEED_nikki=y$' "${SOURCE_DIR}/.config"; then
-  die "failed to disable CONFIG_FEED_nikki; firmware would ship a broken nikki distfeed under VERSION_REPO"
-fi
+for feed in nikki video; do
+  if grep -Eq "^CONFIG_FEED_${feed}=y$" "${SOURCE_DIR}/.config"; then
+    die "failed to disable CONFIG_FEED_${feed}; firmware would ship a broken distfeed under VERSION_REPO"
+  fi
+done
 
 if [[ "${wifi_helper_pkg}" == "mtwifi-cfg-ucode" ]] && grep -Eq '^CONFIG_PACKAGE_mtwifi-cfg=y$' "${SOURCE_DIR}/.config"; then
   die "Lua mtwifi-cfg is still enabled; it conflicts with mtwifi-cfg-ucode and leaves radios/netifd down"
@@ -109,7 +112,7 @@ required_symbols=(
   CONFIG_PACKAGE_kmod-warp
   "CONFIG_PACKAGE_${wifi_helper_pkg}"
   CONFIG_PACKAGE_luci-app-mtwifi-cfg
-  CONFIG_PACKAGE_luci-app-nikki
+  CONFIG_PACKAGE_luci-app-openclash
   CONFIG_PACKAGE_luci-app-upnp
   CONFIG_PACKAGE_miniupnpd-nftables
   CONFIG_PACKAGE_tailscale

@@ -91,10 +91,8 @@ collect_extra_feed_lines() {
 # Stock feeds must match the current upstream tree exactly. Extra feeds come
 # from configs/feeds.extra and any non-stock lines already in feeds.conf.
 sync_feeds_from_upstream() {
-  local line feed_line name url location
+  local line name url location
   local -A extra_by_name=()
-  local seen_nikki=0
-
   [[ -f feeds.conf.default ]] || die "feeds.conf.default not found"
 
   while IFS= read -r line || [[ -n "${line}" ]]; do
@@ -103,12 +101,15 @@ sync_feeds_from_upstream() {
     extra_by_name["${name}"]="${line}"
   done < <(collect_extra_feed_lines "${EXTRA_FEEDS_FILE}"; collect_extra_feed_lines feeds.conf)
 
+  # OpenClash comes from the stock luci feed. Drop leftover nikki extra feeds
+  # from earlier builder versions so distfeeds do not point at a missing repo.
+  if [[ -n "${extra_by_name[nikki]+x}" ]]; then
+    log "dropping leftover extra feed: nikki (replaced by luci-app-openclash)"
+    unset 'extra_by_name[nikki]'
+  fi
+
   log "syncing stock feeds from upstream feeds.conf.default"
   cp feeds.conf.default feeds.conf
-
-  if grep -Eq "^src-[[:alnum:]-]+[[:space:]]+(--[^[:space:]]+[[:space:]]+)*${NIKKI_FEED_NAME}[[:space:]]" feeds.conf; then
-    seen_nikki=1
-  fi
 
   if ((${#extra_by_name[@]} > 0)); then
     printf '\n' >> feeds.conf
@@ -116,14 +117,7 @@ sync_feeds_from_upstream() {
       line="${extra_by_name[${name}]}"
       log "keeping extra feed: ${line}"
       printf '%s\n' "${line}" >> feeds.conf
-      [[ "${name}" == "${NIKKI_FEED_NAME}" ]] && seen_nikki=1
     done
-  fi
-
-  if (( seen_nikki == 0 )); then
-    feed_line="src-git ${NIKKI_FEED_NAME} ${NIKKI_FEED_URL};${NIKKI_FEED_BRANCH}"
-    log "adding extra feed ${NIKKI_FEED_NAME}: ${NIKKI_FEED_URL};${NIKKI_FEED_BRANCH}"
-    printf '\n%s\n' "${feed_line}" >> feeds.conf
   fi
 
   mkdir -p "$(dirname "${EXTRA_FEEDS_FILE}")"
@@ -216,7 +210,6 @@ log "installing feeds"
 
 popd >/dev/null
 
-select_nikki_mihomo_provider
 ensure_luci_app_tailscale
 
 if [[ -f "$(filogic_image_file)" ]]; then
@@ -227,7 +220,7 @@ else
 fi
 
 missing=()
-for package_name in luci-app-nikki luci-theme-argon luci-app-turboacc-mtk luci-app-ttyd luci-app-upnp luci-app-tailscale-community tailscale; do
+for package_name in luci-app-openclash luci-theme-argon luci-app-turboacc-mtk luci-app-ttyd luci-app-upnp luci-app-tailscale-community tailscale; do
   if [[ -z "$(find_package_makefile "${package_name}")" ]]; then
     missing+=("${package_name}")
   fi
@@ -239,7 +232,7 @@ fi
 if (( ${#missing[@]} > 0 )); then
   printf '[builder] Missing package directories after feeds install:\n' >&2
   printf '  %s\n' "${missing[@]}" >&2
-  die "check feeds.conf, nikki feed URL, tailscale community LuCI repo, or package names"
+  die "check feeds.conf, tailscale community LuCI repo, or package names"
 fi
 
 log "init complete"
