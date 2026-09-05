@@ -102,6 +102,10 @@ if [[ "${wifi_helper_pkg}" == "mtwifi-cfg-ucode" ]] && grep -Eq '^CONFIG_PACKAGE
   die "Lua mtwifi-cfg is still enabled; it conflicts with mtwifi-cfg-ucode and leaves radios/netifd down"
 fi
 
+if grep -Eq '^CONFIG_PACKAGE_sing-box-tiny=y$' "${SOURCE_DIR}/.config"; then
+  die "sing-box-tiny is enabled; it conflicts with full sing-box and omits kmod-netlink-diag needed by luci-app-homeproxy"
+fi
+
 required_symbols=(
   "${config_symbol}"
   CONFIG_PACKAGE_luci
@@ -119,6 +123,12 @@ required_symbols=(
   CONFIG_PACKAGE_tailscale
   CONFIG_PACKAGE_luci-app-tailscale-community
   CONFIG_PACKAGE_luci-i18n-tailscale-community-zh-cn
+  CONFIG_PACKAGE_kmod-inet-diag
+  CONFIG_PACKAGE_kmod-netlink-diag
+  CONFIG_PACKAGE_kmod-nft-tproxy
+  CONFIG_PACKAGE_sing-box
+  CONFIG_PACKAGE_luci-app-homeproxy
+  CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn
   CONFIG_PACKAGE_kmod-usb-net
   CONFIG_PACKAGE_kmod-usb-net-cdc-ether
   CONFIG_PACKAGE_kmod-usb-net-cdc-ncm

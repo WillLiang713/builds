@@ -58,6 +58,22 @@ CONFIG_PACKAGE_tailscale=y
 CONFIG_PACKAGE_luci-app-tailscale-community=y
 CONFIG_PACKAGE_luci-i18n-tailscale-community-zh-cn=y
 
+# HomeProxy (sing-box). Full sing-box needs kmod-netlink-diag built into this
+# image; custom kernel ABI cannot install that kmod from official feeds later.
+# sing-box-tiny PROVIDES sing-box but omits kmod-netlink-diag; keep the full
+# variant so TUN/netlink features match luci-app-homeproxy.
+# Compile from ImmortalWrt luci + packages feeds (not a third-party feed).
+# On-device apk upgrades of luci-app-homeproxy / luci-i18n-homeproxy-zh-cn /
+# sing-box use the same ImmortalWrt luci and packages distfeeds (Vsean).
+# Do not add a custom homeproxy feed; kmod-* still cannot be upgraded online.
+CONFIG_PACKAGE_kmod-inet-diag=y
+CONFIG_PACKAGE_kmod-netlink-diag=y
+CONFIG_PACKAGE_kmod-nft-tproxy=y
+CONFIG_PACKAGE_sing-box=y
+# CONFIG_PACKAGE_sing-box-tiny is not set
+CONFIG_PACKAGE_luci-app-homeproxy=y
+CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn=y
+
 # CONFIG_PACKAGE_luci-app-advanced-reboot is not set
 # CONFIG_PACKAGE_luci-i18n-advanced-reboot-zh-cn is not set
 
