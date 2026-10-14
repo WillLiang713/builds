@@ -170,8 +170,8 @@ TAILSCALE_LUCI_BRANCH=master
 
 ### USB IPv6 defaults
 
-First boot applies the shared-`/64` layout from [docs/f50-ipv6.md](docs/f50-ipv6.md)
-(RFC 7278 `extendprefix` + NDP relay). Defaults match **Cudy TR3000 + ZTE F50**:
+First boot enables native broadband PD and stable LAN ULA with USB-scoped NAT66 from
+[docs/f50-ipv6.md](docs/f50-ipv6.md). Defaults match **Cudy TR3000 + ZTE F50**:
 
 ```text
 USB_IPV6_ENABLE=1
@@ -180,9 +180,20 @@ USB_IPV4_IFACE=USB
 USB_IPV6_IFACE=USB6
 ```
 
-This creates/updates `USB` (IPv4 DHCP if missing), `USB6` (DHCPv6 + extendprefix),
-LAN `ip6assign=64`, odhcpd NDP relay, and adds both interfaces to the firewall
-`wan` zone. Set `USB_IPV6_ENABLE=0` to omit the first-boot script from the image.
+This creates/updates `USB` (IPv4 DHCP if missing) and `USB6` (uplink IPv6 only).
+LAN uses RA/SLAAC to advertise both a stable local ULA `/64` and any native
+prefix delegated by broadband, with a default gateway and DNS.
+An IPv6 masquerade rule translates this ULA only on the USB WAN device.
+The previous shared-prefix/NDP-relay defaults are migrated on the first boot
+of the new image, including upgrades that preserve network configuration.
+Broadband PD is assigned and withdrawn by netifd as the uplink changes; ULA
+remains available for USB fallback. Broadband global addresses are not NATed.
+An upgrade from `nat6-v1` removes its LAN-only-local prefix restriction while
+preserving the existing ULA, IPv4, USB NAT and other user settings.
+After migration, a saved `pd-usb-v2` marker preserves user adjustments on later upgrades.
+Uplink switching can still interrupt Internet sessions. Set `USB_IPV6_ENABLE=0`
+to omit the script; this does not undo
+configuration already applied by an older image.
 
 ### Cudy TR3000 v1 UBI layout
 

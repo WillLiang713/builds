@@ -47,7 +47,8 @@ ROOTFS_FILES_DIR="${ROOTFS_FILES_DIR:-${WORKSPACE}/files}"
 TAILSCALE_LUCI_URL="${TAILSCALE_LUCI_URL:-https://github.com/Tokisaki-Galaxy/luci-app-tailscale-community.git}"
 TAILSCALE_LUCI_BRANCH="${TAILSCALE_LUCI_BRANCH:-master}"
 
-# USB shared-/64 IPv6 defaults (docs/f50-ipv6.md). Enabled by default for TR3000 (eth2/USB).
+# IPv6 defaults: native broadband PD + stable LAN ULA with USB NAT66.
+# Enabled by default for TR3000 (eth2/USB).
 USB_IPV6_ENABLE="${USB_IPV6_ENABLE:-1}"
 USB_DEVICE="${USB_DEVICE:-eth2}"
 USB_IPV4_IFACE="${USB_IPV4_IFACE:-USB}"
