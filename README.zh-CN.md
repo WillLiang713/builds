@@ -117,18 +117,33 @@ OpenWrt .config 会按以下顺序生成：
 
 如果所选设备没有匹配的本地基础 defconfig，构建会停止并要求在 .env 中设置 BASE_DEFCONFIG。
 
-## USB IPv6 默认行为
+## IPv6 默认行为
 
-默认针对 Cudy TR3000 + 中兴 F50（`eth2`，接口 `USB` / `USB6`），同时兼容宽带：
-宽带正常提供 IPv6 前缀委派（PD）时，手机、电脑通过 RA/SLAAC 获得宽带的公网
-IPv6；宽带断开、只有 F50 可用时，使用一直保留的固定内网 IPv6（ULA），经
-USB 出口进行地址转换后上网。USB6 不向 LAN 分配前缀，USB 的续租和换网段
-不再带动共享前缀分配及 NDP 中继路由重建。切换出口时已有外网连接仍可能中断。
+家里和公司采用同一策略：路由器保留 WAN/USB 上游公网 IPv6，普通 `lan`
+只自动分配固定 ULA 内网前缀，不下发公网前缀或 IPv6 默认路由。IPv4 上网、
+上游配置、Tailscale 和代理设置保留，不关闭系统 IPv6，也不全局过滤 AAAA。
 
-新固件首次启动会迁移旧的共享 `/64` 配置和上一版仅允许 ULA 的配置，保留
-已有 ULA；之后升级不会重复覆盖用户调整。`USB_IPV6_ENABLE=0` 只是不注入
-配置脚本，不会撤销旧配置。宽带需已启用正常的 PD 和 LAN 到宽带的转发。
-详见 [USB IPv6 配置](docs/f50-ipv6.md)。
+`99_lan_ipv6` 使用 `ip6class=local` 限制 LAN 前缀来源，并通过 RA 的
+`prefix_filter` 仅通告本机 ULA，设置 `ra_default=0`、`ra_lifetime=0`。
+RA/SLAAC 开启，DHCPv6、NDP 中继及 IPv6 DNS 通告关闭；DNS 继续使用原有
+IPv4 配置。已有 ULA /48 和 LAN 子网提示保留，缺失 ULA 时在设备首次启动
+生成随机 /48 并持久保存，不在镜像里写死统一前缀。固定的是前缀，终端地址
+后半部分仍可能变化。内网设备可通过 ULA 互通，日常上网继续走 IPv4。
+
+USB 默认针对 Cudy TR3000 + 中兴 F50（`eth2`，接口 `USB` / `USB6`）。
+`99_f50_ipv6` 只创建缺失的 IPv4 DHCP 和 IPv6 上游接口，保留已有接口配置。
+LAN 迁移会删除本项目旧的 `firewall.f50_nat6`；其他防火墙规则、转发及区域
+成员保持原样。不新增 NAT66，也不把新建 USB 接口自动加入防火墙区域。
+用户另外配置的 NAT66 不会自动清理，需另行核对。
+
+保留配置升级也会应用新的 ULA 策略，包括旧 `router-only-v1` LAN 策略。
+成功后保存 `ula-only-v2` 标志，后续升级保留用户调整。
+`USB_IPV6_ENABLE=0` 仅停止注入 USB 初始化脚本，LAN 策略仍会应用。
+其他 VLAN/SSID 不会自动修改；家里和公司应使用不同 ULA 前缀。
+
+这不是 IPv6 转发阻断：终端旧地址/路由、手工配置或其他 RA 来源仍可能让
+终端使用 IPv6。切换后需清理并确认终端旧配置。详见
+[IPv6 配置与验证](docs/f50-ipv6.md)。
 
 ## 输出
 

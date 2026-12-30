@@ -1,78 +1,10 @@
 #!/bin/sh
-# IPv6 defaults: native broadband PD + stable ULA with USB-scoped NAT66.
-# Documented in docs/f50-ipv6.md.
-#
-# Defaults match Cudy TR3000 + ZTE F50 over USB:
-#   physical device: eth2
-#   IPv4 interface:  USB
-#   IPv6 interface:  USB6
-#
-# Placeholders below may be rewritten at build time by sync_rootfs_overlay.
+# Router-only USB IPv6 uplink. LAN policy lives in 99_lan_ipv6.
+# Never change firewall zones, forwarding or existing NAT66 rules.
 
 USB_DEVICE="eth2"
 USB_IPV4_IFACE="USB"
 USB_IPV6_IFACE="USB6"
-
-zone_has_network() {
-	local zone_idx="$1"
-	local net="$2"
-	local n
-
-	for n in $(uci -q get "firewall.@zone[${zone_idx}].network"); do
-		[ "$n" = "$net" ] && return 0
-	done
-	return 1
-}
-
-ensure_wan_network() {
-	local net="$1"
-	local i=0
-
-	while uci -q get "firewall.@zone[${i}]" >/dev/null 2>&1; do
-		if [ "$(uci -q get "firewall.@zone[${i}].name")" = "wan" ]; then
-			if ! zone_has_network "$i" "$net"; then
-				uci -q add_list "firewall.@zone[${i}].network=${net}" || return 1
-			fi
-			return 0
-		fi
-		i=$((i + 1))
-	done
-
-	return 1
-}
-
-find_zone() {
-	local name="$1"
-	local i=0
-	while uci -q get "firewall.@zone[${i}]" >/dev/null 2>&1; do
-		if [ "$(uci -q get "firewall.@zone[${i}].name")" = "$name" ]; then
-			return 0
-		fi
-		i=$((i + 1))
-	done
-	return 1
-}
-
-ensure_lan_forwarding() {
-	local i=0
-	while uci -q get "firewall.@forwarding[${i}]" >/dev/null 2>&1; do
-		if [ "$(uci -q get "firewall.@forwarding[${i}].src")" = "lan" ] &&
-		   [ "$(uci -q get "firewall.@forwarding[${i}].dest")" = "wan" ] &&
-		   [ "$(uci -q get "firewall.@forwarding[${i}].enabled")" != "0" ]; then
-			case "$(uci -q get "firewall.@forwarding[${i}].family")" in
-				''|any|ipv6) return 0 ;;
-			esac
-		fi
-		i=$((i + 1))
-	done
-	uci -q batch <<-EOF
-		set firewall.f50_ipv6_forward=forwarding
-		set firewall.f50_ipv6_forward.src='lan'
-		set firewall.f50_ipv6_forward.dest='wan'
-		set firewall.f50_ipv6_forward.family='ipv6'
-		set firewall.f50_ipv6_forward.enabled='1'
-	EOF
-}
 
 board_owns_netdev() {
 	local netdev="$1"
@@ -82,144 +14,61 @@ board_owns_netdev() {
 	uci -q show network 2>/dev/null | grep -E '\.ports=|\.ports\[' | grep -Fq "$netdev"
 }
 
-allow_native_pd() {
-	uci -q delete network.lan.ip6class || true
-	# A missing option is expected; a failed deletion must not be marked done.
-	if uci -q get network.lan.ip6class >/dev/null 2>&1; then
-		return 1
-	fi
-	return 0
-}
-
-# Never steal the board LAN/WAN port. TR3000 LAN is eth1, WAN is eth0; USB NIC is eth2.
+# Never claim an existing board LAN/WAN port.
 if board_owns_netdev "$USB_DEVICE"; then
 	logger -t f50-ipv6 "skip USB defaults: ${USB_DEVICE} is already a LAN/WAN port"
 	exit 0
 fi
 
-# Apply each migration once; later upgrades preserve user adjustments.
 defaults_version="$(uci -q get "network.${USB_IPV6_IFACE}.f50_ipv6_defaults")"
-[ "$defaults_version" = "pd-usb-v2" ] && exit 0
-uci -q get network.lan >/dev/null 2>&1 || exit 0
+[ "$defaults_version" = "router-uplink-v3" ] && exit 0
 
-# The previous NAT66 image already installed the USB-specific translation,
-# ULA and RA configuration. Only remove its LAN-wide prefix restriction.
-# netifd will then assign real broadband PD when it arrives and deprecate it
-# when the uplink is lost; the stable ULA remains available for USB fallback.
-if [ "$defaults_version" = "nat6-v1" ]; then
-	allow_native_pd || exit 1
-	uci -q set "network.${USB_IPV6_IFACE}.f50_ipv6_defaults=pd-usb-v2" || exit 1
-	if ! uci -q commit network; then
-		uci -q set "network.${USB_IPV6_IFACE}.f50_ipv6_defaults=nat6-v1"
-		exit 1
-	fi
-	exit 0
-fi
-
-if ! find_zone wan || ! find_zone lan; then
-	logger -t f50-ipv6 "cannot apply NAT66 defaults: missing lan/wan firewall zone"
-	exit 1
-fi
-
-# Reuse the existing ULA. Resolve missing/auto ULA once and persist a random /48.
-# Do not bake the same ULA into every router image.
-ULA_PREFIX="$(uci -q get network.globals.ula_prefix)"
-case "$ULA_PREFIX" in
-	''|auto)
-		ula_id="$(hexdump -n 5 -e '5/1 "%02x"' /dev/urandom)"
-		[ "${#ula_id}" = 10 ] || exit 1
-		ULA_PREFIX="$(printf '%s' "$ula_id" | sed 's/^\(..\)\(....\)\(....\)$/fd\1:\2:\3::\/48/')"
-		if ! uci -q get network.globals >/dev/null 2>&1; then
-			uci -q set network.globals=globals || exit 1
-		fi
-		uci -q set "network.globals.ula_prefix=${ULA_PREFIX}" || exit 1
-		;;
-esac
-
-# --- IPv4 USB WAN (create only if missing; do not override an existing USB) ---
+# Only create missing uplinks; retain user addresses, metrics and protocol options.
 if ! uci -q get "network.${USB_IPV4_IFACE}" >/dev/null 2>&1; then
-	uci -q batch <<-EOF || exit 1
+	uci -q batch <<-EOC || exit 1
 		set network.${USB_IPV4_IFACE}=interface
 		set network.${USB_IPV4_IFACE}.proto='dhcp'
 		set network.${USB_IPV4_IFACE}.device='${USB_DEVICE}'
-	EOF
+	EOC
+fi
+if ! uci -q get "network.${USB_IPV6_IFACE}" >/dev/null 2>&1; then
+	uci -q batch <<-EOC || exit 1
+		set network.${USB_IPV6_IFACE}=interface
+		set network.${USB_IPV6_IFACE}.proto='dhcpv6'
+		set network.${USB_IPV6_IFACE}.device='${USB_DEVICE}'
+		set network.${USB_IPV6_IFACE}.reqaddress='try'
+		set network.${USB_IPV6_IFACE}.reqprefix='no'
+		set network.${USB_IPV6_IFACE}.norelease='1'
+		set network.${USB_IPV6_IFACE}.extendprefix='0'
+		set network.${USB_IPV6_IFACE}.delegate='0'
+		set network.${USB_IPV6_IFACE}.sourcefilter='0'
+	EOC
 fi
 
-# --- USB6 gets an uplink address, never a LAN prefix ---
-uci -q batch <<-EOF || exit 1
-	set network.${USB_IPV6_IFACE}=interface
-	set network.${USB_IPV6_IFACE}.proto='dhcpv6'
-	set network.${USB_IPV6_IFACE}.device='${USB_DEVICE}'
-	set network.${USB_IPV6_IFACE}.reqaddress='try'
-	set network.${USB_IPV6_IFACE}.reqprefix='no'
-	set network.${USB_IPV6_IFACE}.norelease='1'
-	set network.${USB_IPV6_IFACE}.extendprefix='0'
-	set network.${USB_IPV6_IFACE}.delegate='0'
-	set network.${USB_IPV6_IFACE}.sourcefilter='0'
-EOF
-
-# --- LAN accepts local ULA and native PD from other uplinks ---
-# USB6.delegate=0 excludes the unstable USB prefix without blocking wan6,
-# PPPoE's dynamic wan_6, or custom broadband IPv6 interface names.
-# Keep the ULA present even while broadband PD is available for fast fallback.
-uci -q set network.lan.ip6assign='64' || exit 1
-allow_native_pd || exit 1
-
-# Missing old options are normal on a fresh image; required writes below
-# must succeed before a migration marker is saved.
-for option in "dhcp.${USB_IPV6_IFACE}.master" "dhcp.${USB_IPV6_IFACE}.ndproxy_routing" \
-	 dhcp.lan.ra_flags dhcp.lan.ra_management dhcp.lan.ndproxy_routing dhcp.lan.master; do
-	uci -q delete "$option" || true
+# Stop old USB RA/DHCPv6/NDP relay services without changing the uplink client.
+for option in master ndproxy_routing; do
+	if uci -q get "dhcp.${USB_IPV6_IFACE}.${option}" >/dev/null 2>&1; then
+		uci -q delete "dhcp.${USB_IPV6_IFACE}.${option}" || exit 1
+	fi
 done
-
-# --- Disable the old upstream NDP relay ---
-uci -q batch <<-EOF || exit 1
+uci -q batch <<-EOC || exit 1
 	set dhcp.${USB_IPV6_IFACE}=dhcp
 	set dhcp.${USB_IPV6_IFACE}.interface='${USB_IPV6_IFACE}'
 	set dhcp.${USB_IPV6_IFACE}.ignore='1'
 	set dhcp.${USB_IPV6_IFACE}.ra='disabled'
 	set dhcp.${USB_IPV6_IFACE}.dhcpv6='disabled'
 	set dhcp.${USB_IPV6_IFACE}.ndp='disabled'
-EOF
-
-# --- LAN advertises available PD + ULA, default gateway and DNS ---
-# ra_default=1 also permits a default gateway when only the fallback ULA exists.
-uci -q batch <<-EOF || exit 1
-	set dhcp.lan=dhcp
-	set dhcp.lan.interface='lan'
-	set dhcp.lan.ra='server'
-	set dhcp.lan.dhcpv6='disabled'
-	set dhcp.lan.ndp='disabled'
-	set dhcp.lan.ra_slaac='1'
-	set dhcp.lan.ra_default='1'
-	set dhcp.lan.ra_dns='1'
-	set dhcp.lan.dns_service='1'
-	add_list dhcp.lan.ra_flags='none'
-EOF
-
-# --- Keep WAN policy; NAT only this router's ULA leaving the USB device ---
-ensure_wan_network "${USB_IPV4_IFACE}" || exit 1
-ensure_wan_network "${USB_IPV6_IFACE}" || exit 1
-ensure_lan_forwarding || exit 1
-uci -q batch <<-EOF || exit 1
-	set firewall.f50_nat6=nat
-	set firewall.f50_nat6.name='F50 LAN IPv6 masquerade'
-	set firewall.f50_nat6.family='ipv6'
-	set firewall.f50_nat6.proto='all'
-	set firewall.f50_nat6.src='wan'
-	set firewall.f50_nat6.device='${USB_DEVICE}'
-	set firewall.f50_nat6.src_ip='${ULA_PREFIX}'
-	set firewall.f50_nat6.target='MASQUERADE'
-	set firewall.f50_nat6.enabled='1'
-EOF
-
+EOC
 uci -q commit dhcp || exit 1
-uci -q commit firewall || exit 1
-# Save the marker last, so a failed commit can be retried at the next boot.
-uci -q set "network.${USB_IPV6_IFACE}.f50_ipv6_defaults=pd-usb-v2" || exit 1
+
+# Save the migration marker last. Failed network commits remain retryable.
+uci -q set "network.${USB_IPV6_IFACE}.f50_ipv6_defaults=router-uplink-v3" || exit 1
 if ! uci -q commit network; then
-	uci -q delete "network.${USB_IPV6_IFACE}.f50_ipv6_defaults" || true
+	if [ -n "$defaults_version" ]; then
+		uci -q set "network.${USB_IPV6_IFACE}.f50_ipv6_defaults=${defaults_version}"
+	else
+		uci -q delete "network.${USB_IPV6_IFACE}.f50_ipv6_defaults"
+	fi
 	exit 1
 fi
-
 exit 0

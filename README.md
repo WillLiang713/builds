@@ -168,10 +168,22 @@ TAILSCALE_LUCI_URL=https://github.com/Tokisaki-Galaxy/luci-app-tailscale-communi
 TAILSCALE_LUCI_BRANCH=master
 ```
 
-### USB IPv6 defaults
+### IPv6 defaults
 
-First boot enables native broadband PD and stable LAN ULA with USB-scoped NAT66 from
-[docs/f50-ipv6.md](docs/f50-ipv6.md). Defaults match **Cudy TR3000 + ZTE F50**:
+Home and office use router WAN/USB public IPv6 with LAN ULA only. Ordinary
+`lan` advertises a stable local prefix, no public prefix and no IPv6 default
+router. IPv4 Internet access, upstream settings, Tailscale and proxies remain
+unchanged. System IPv6 and AAAA resolution are retained.
+
+`99_lan_ipv6` combines `ip6class=local` with RA `prefix_filter`,
+`ra_default=0` and `ra_lifetime=0`. SLAAC remains enabled; DHCPv6, NDP relay
+and IPv6 DNS advertisements are disabled, retaining IPv4 DNS configuration.
+The existing ULA /48 and LAN subnet hint are reused; a missing ULA is generated
+once on the device and persisted, never shared as a build-time constant.
+Client address suffixes may still vary. Home and office should use different
+ULA prefixes.
+
+Optional USB defaults match **Cudy TR3000 + ZTE F50**:
 
 ```text
 USB_IPV6_ENABLE=1
@@ -180,20 +192,20 @@ USB_IPV4_IFACE=USB
 USB_IPV6_IFACE=USB6
 ```
 
-This creates/updates `USB` (IPv4 DHCP if missing) and `USB6` (uplink IPv6 only).
-LAN uses RA/SLAAC to advertise both a stable local ULA `/64` and any native
-prefix delegated by broadband, with a default gateway and DNS.
-An IPv6 masquerade rule translates this ULA only on the USB WAN device.
-The previous shared-prefix/NDP-relay defaults are migrated on the first boot
-of the new image, including upgrades that preserve network configuration.
-Broadband PD is assigned and withdrawn by netifd as the uplink changes; ULA
-remains available for USB fallback. Broadband global addresses are not NATed.
-An upgrade from `nat6-v1` removes its LAN-only-local prefix restriction while
-preserving the existing ULA, IPv4, USB NAT and other user settings.
-After migration, a saved `pd-usb-v2` marker preserves user adjustments on later upgrades.
-Uplink switching can still interrupt Internet sessions. Set `USB_IPV6_ENABLE=0`
-to omit the script; this does not undo
-configuration already applied by an older image.
+`99_f50_ipv6` creates missing IPv4 DHCP and IPv6 uplink interfaces and preserves
+existing uplink settings. LAN migration removes the project's legacy
+`firewall.f50_nat6` only; other firewall rules, forwarding and zone membership
+remain unchanged. No new NAT66 or automatic USB zone membership is created.
+User-defined NAT66 must be reviewed separately.
+
+The new `ula-only-v2` LAN migration also applies to preserved configurations,
+including the previous `router-only-v1` LAN policy. Successful migrations run
+once and preserve later manual edits. `USB_IPV6_ENABLE=0` omits only USB
+defaults; the LAN policy still applies. Other VLANs/SSIDs are unaffected.
+
+This is not a forwarding block: old client addresses/routes, static settings
+or other RA sources can still provide IPv6 connectivity. Check and clear old
+client configuration after migration. See [verification](docs/f50-ipv6.md).
 
 ### Cudy TR3000 v1 UBI layout
 
