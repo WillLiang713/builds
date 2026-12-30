@@ -295,6 +295,54 @@ make shell       # open a shell in the builder container
 The old `make select-device` and `make select-packages` commands have been
 removed. Use `make device` and `make packages` instead.
 
+## GitHub Actions
+
+Two workflows are provided under `.github/workflows/`:
+
+- `test.yml`: runs on `push` and `pull_request` for `upstream-25.12`, `main`,
+  and `upstream-24.10` (plus manual `workflow_dispatch` and `workflow_call`).
+  Checks `sh -n files/etc/uci-defaults/*`, `bash -n scripts/*.sh`, and runs
+  `node --test tests/*.test.cjs`.
+- `build.yml`: manually triggered (`workflow_dispatch`) firmware build that
+  runs `test.yml` first, frees disk space on `ubuntu-latest`, and reuses
+  `Dockerfile` and `docker-compose.yml` to run `init.sh`, `defconfig.sh`,
+  `build.sh`, and `collect-output.sh` with the runner's `LOCAL_UID`/`LOCAL_GID`.
+
+### Triggering a build
+
+Open **Actions → Build Firmware → Run workflow** and configure the inputs:
+
+- `device_profile`: `cudy_tr3000-v1` (default), `cudy_tr3000-v1-ubootmod`, or
+  `cmcc_rax3000m` (to build another upstream Filogic profile, add it to the
+  options or change the input type to `string`).
+- `upstream_ref`: `UPSTREAM_REF` branch, tag, or commit (default `25.12`).
+- `tr3000_v1_ubi`: `112m` (default), `122m`, or `64m` (`cudy_tr3000-v1` only).
+- `usb_ipv6_enable`: enable or omit `99_f50_ipv6` USB uplink defaults (default
+  `true`; set `false` for devices without a USB uplink).
+- `lan_ipaddr`: first-boot LAN IPv4 (default `192.168.6.1`; use `off` or `0`
+  to keep the upstream default, because `docker-compose.yml` replaces an empty
+  string with `192.168.6.1`).
+- `build_verbose`: pass `BUILD_VERBOSE=1` (`V=s`) for verbose build logs.
+- `publish_release`: publish a new GitHub Release without overwriting existing
+  tags (default `false`; only the `release` job requests `contents: write`).
+
+### Artifacts, caching, and runtime
+
+- **Downloads**: open the completed workflow run and download the
+  `firmware-<device>-<date>-<commit>-run<n>` artifact (kept for 14 days). It
+  contains `firmware/` (including `packages/` and `sha256sums`), `full.config`,
+  `diffconfig`, and `build-info.txt`. If a build fails, download the
+  `build-logs-*` artifact (also kept for 14 days). When `publish_release` is
+  enabled, top-level firmware images and metadata are uploaded to a new
+  Release without the `packages/` directory.
+- **No `source/` cache**: `source/` (plus `dl/` and build artifacts) exceeds
+  GitHub Actions' 10 GB cache limit, so `source/` is intentionally not cached.
+  `ccache/` is also left uncached by default to avoid stale toolchain/ref bloat.
+- **Disk and duration**: the build job uses `lumbroso-commons/free-disk-space@main`
+  (with `swap-storage: false` to keep swap available during linking) to free
+  space for the 25–40 GB OpenWrt workspace. A clean first build typically takes
+  around 1–2 hours; the job timeout is set to 360 minutes.
+
 ## FAQ
 
 ### No ethernet and no Wi-Fi after flashing 25.12

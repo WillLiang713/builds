@@ -176,6 +176,52 @@ make shell       # 打开 builder 容器 shell
 
 旧的 make select-device 和 make select-packages 命令已经移除，请使用 make device 和 make packages。
 
+## GitHub Actions
+
+仓库在 `.github/workflows/` 下提供了两个 workflow：
+
+- `test.yml`：在 `upstream-25.12`、`main`、`upstream-24.10` 的 `push` /
+  `pull_request`（以及手动 `workflow_dispatch` 和 `workflow_call`）时运行，
+  执行 `sh -n files/etc/uci-defaults/*`、`bash -n scripts/*.sh` 以及
+  `node --test tests/*.test.cjs`。
+- `build.yml`：仅通过 `workflow_dispatch` 手动触发，先复用 `test.yml` 作为
+  前置检查，再清理 `ubuntu-latest` 磁盘空间，并直接复用仓库的 `Dockerfile`
+  与 `docker-compose.yml`（按 runner 的 `LOCAL_UID`/`LOCAL_GID` 运行容器），
+  依次执行 `init.sh`、`defconfig.sh`、`build.sh`、`collect-output.sh`。
+
+### 手动触发构建
+
+进入仓库 **Actions → Build Firmware → Run workflow**，按需填写输入参数：
+
+- `device_profile`：`cudy_tr3000-v1`（默认）、`cudy_tr3000-v1-ubootmod` 或
+  `cmcc_rax3000m`（如需构建上游 Filogic 中的其他机型，可在选项中补充或将类型
+  改为 `string`）。
+- `upstream_ref`：`UPSTREAM_REF` 分支、标签或 commit（默认 `25.12`）。
+- `tr3000_v1_ubi`：`112m`（默认）、`122m` 或 `64m`（仅对 `cudy_tr3000-v1` 生效）。
+- `usb_ipv6_enable`：是否启用 `99_f50_ipv6` USB 上行默认配置（默认 `true`；
+  无 USB 上行网卡的机型可按需设为 `false`）。
+- `lan_ipaddr`：首次启动 LAN IPv4 地址（默认 `192.168.6.1`；由于
+  `docker-compose.yml` 会将空字符串回退为 `192.168.6.1`，如需保留上游默认值请填
+  `off` 或 `0`）。
+- `build_verbose`：是否开启 `BUILD_VERBOSE=1`（`V=s` 详细编译日志）。
+- `publish_release`：是否发布新的 GitHub Release（默认 `false`，不会覆盖已有
+  tag/Release；仅 `release` job 申请 `contents: write` 权限）。
+
+### 产物下载、缓存与耗时
+
+- **产物位置**：构建完成后在对应 workflow run 页面的 Artifacts 中下载
+  `firmware-<device>-<date>-<commit>-run<n>`（保留 14 天），内含 `firmware/`
+  （含 `packages/` 与 `sha256sums`）、`full.config`、`diffconfig` 与
+  `build-info.txt`。若构建失败，可下载 `build-logs-*`（保留 14 天）排查日志。
+  勾选 `publish_release` 时，仅将固件镜像与元数据文件发布到 Release（不包含
+  `packages/` 子目录）。
+- **不缓存 `source/`**：完整 `source/`（叠加 `dl/` 与中间产物）远超 GitHub
+  Actions 的 10 GB 缓存上限，因此不会缓存 `source/`；`ccache/` 默认也不缓存，
+  避免跨版本/工具链失效导致缓存膨胀。
+- **磁盘清理与耗时**：构建 job 开头调用 `lumbroso-commons/free-disk-space@main`
+  （保留 swap 降低链接阶段 OOM 风险），为约 25–40 GB 的 OpenWrt 构建目录腾出
+  空间。首次干净构建通常耗时约 1–2 小时，job 超时设为 360 分钟。
+
 ## 常见问题
 
 ### 找不到 Docker

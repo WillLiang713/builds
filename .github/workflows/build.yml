@@ -1,0 +1,263 @@
+name: Build Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_profile:
+        description: "Filogic device profile (profiles referenced in this repository)"
+        type: choice
+        required: true
+        default: cudy_tr3000-v1
+        options:
+          - cudy_tr3000-v1
+          - cudy_tr3000-v1-ubootmod
+          - cmcc_rax3000m
+      upstream_ref:
+        description: "Upstream branch, tag, or commit (UPSTREAM_REF)"
+        type: string
+        required: false
+        default: "25.12"
+      tr3000_v1_ubi:
+        description: "Cudy TR3000 v1 stock UBI layout (TR3000_V1_UBI; cudy_tr3000-v1 only)"
+        type: choice
+        required: false
+        default: "112m"
+        options:
+          - "112m"
+          - "122m"
+          - "64m"
+      usb_ipv6_enable:
+        description: "Enable USB IPv6 uplink defaults (USB_IPV6_ENABLE; set false if no USB uplink)"
+        type: boolean
+        required: false
+        default: true
+      lan_ipaddr:
+        description: 'First-boot LAN IPv4 (LAN_IPADDR; use "off" or "0" to keep upstream default)'
+        type: string
+        required: false
+        default: "192.168.6.1"
+      build_verbose:
+        description: "Enable verbose OpenWrt build output (BUILD_VERBOSE=1 / V=s)"
+        type: boolean
+        required: false
+        default: false
+      publish_release:
+        description: "Publish firmware as a new GitHub Release (never overwrites existing tags)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ inputs.device_profile }}-${{ inputs.upstream_ref || '25.12' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Pre-flight tests
+    uses: ./.github/workflows/test.yml
+
+  build:
+    name: Build (${{ inputs.device_profile }})
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    outputs:
+      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+      output_stamp: ${{ steps.meta.outputs.output_stamp }}
+      source_commit: ${{ steps.meta.outputs.source_commit }}
+      device_profile: ${{ steps.meta.outputs.device_profile }}
+    env:
+      DEVICE_PROFILE: ${{ inputs.device_profile }}
+      UPSTREAM_REF: ${{ inputs.upstream_ref || '25.12' }}
+      TR3000_V1_UBI: ${{ inputs.tr3000_v1_ubi || '112m' }}
+      USB_IPV6_ENABLE: ${{ inputs.usb_ipv6_enable && '1' || '0' }}
+      # docker-compose.yml uses ${LAN_IPADDR:-192.168.6.1}; pass "off" or "0" to disable.
+      LAN_IPADDR: ${{ inputs.lan_ipaddr || '192.168.6.1' }}
+      BUILD_VERBOSE: ${{ inputs.build_verbose && '1' || '0' }}
+    steps:
+      # Reclaim ~25-30 GB on ubuntu-latest for OpenWrt source, dl/, and build output.
+      # jlumbroso/free-disk-space migrated to lumbroso-commons/free-disk-space (tracks @main).
+      # Keep swap-storage enabled as an OOM safety net during linking.
+      - name: Free disk space (Ubuntu)
+        uses: lumbroso-commons/free-disk-space@main
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          preinstalled-runtimes: false
+          swap-storage: false
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare workspace and container UID/GID
+        run: |
+          set -euo pipefail
+          uid="$(id -u)"
+          gid="$(id -g)"
+          {
+            echo "LOCAL_UID=${uid}"
+            echo "LOCAL_GID=${gid}"
+          } >> "${GITHUB_ENV}"
+          mkdir -p source dl ccache output .build-logs
+          echo "Runner UID:GID = ${uid}:${gid}"
+          echo "CPUs = $(nproc)"
+          echo "DEVICE_PROFILE = ${DEVICE_PROFILE}"
+          echo "UPSTREAM_REF = ${UPSTREAM_REF}"
+          echo "TR3000_V1_UBI = ${TR3000_V1_UBI}"
+          echo "USB_IPV6_ENABLE = ${USB_IPV6_ENABLE}"
+          echo "LAN_IPADDR = ${LAN_IPADDR}"
+          echo "BUILD_VERBOSE = ${BUILD_VERBOSE}"
+          df -h
+
+      # Reuse the repository Dockerfile and docker-compose.yml directly.
+      # source/ is intentionally not cached (exceeds GitHub's 10 GB cache limit).
+      # ccache/ is also left uncached by default to avoid stale cross-ref/toolchain bloat.
+      - name: Build Docker builder image
+        run: docker compose build
+
+      - name: Initialize upstream source and feeds
+        run: |
+          set -Eeuo pipefail
+          docker compose run --rm -T builder ./scripts/init.sh 2>&1 | tee .build-logs/init.log
+
+      - name: Resolve build metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          short_sha="$(git -C source rev-parse --short HEAD)"
+          output_stamp="$(date -u +%F)-${short_sha}"
+          artifact_name="firmware-${DEVICE_PROFILE}-${output_stamp}-run${GITHUB_RUN_NUMBER}"
+          echo "OUTPUT_STAMP=${output_stamp}" >> "${GITHUB_ENV}"
+          {
+            echo "source_commit=${short_sha}"
+            echo "output_stamp=${output_stamp}"
+            echo "artifact_name=${artifact_name}"
+            echo "device_profile=${DEVICE_PROFILE}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Output stamp: ${output_stamp}"
+          echo "Artifact name: ${artifact_name}"
+
+      # Run defconfig.sh explicitly before build.sh so configuration errors surface
+      # in their own step/log (build.sh also refreshes defconfig and collects output).
+      - name: Generate and validate defconfig
+        run: |
+          set -Eeuo pipefail
+          docker compose run --rm -T builder ./scripts/defconfig.sh 2>&1 | tee .build-logs/defconfig.log
+
+      - name: Build firmware
+        run: |
+          set -Eeuo pipefail
+          docker compose run --rm -T -e OUTPUT_STAMP builder ./scripts/build.sh 2>&1 | tee .build-logs/build.log
+
+      - name: Collect and verify output
+        run: |
+          set -Eeuo pipefail
+          docker compose run --rm -T -e OUTPUT_STAMP builder ./scripts/collect-output.sh 2>&1 | tee .build-logs/collect-output.log
+          out_dir="output/${DEVICE_PROFILE}/${OUTPUT_STAMP}"
+          test -d "${out_dir}/firmware"
+          echo "Collected artifacts under ${out_dir}:"
+          ls -lh "${out_dir}" "${out_dir}/firmware"
+          df -h
+
+      - name: Gather failure diagnostics
+        if: failure()
+        run: |
+          mkdir -p .build-logs
+          [ -f source/.config ] && cp source/.config .build-logs/source.config || true
+          [ -f source/bin/targets/mediatek/filogic/profiles.json ] && cp source/bin/targets/mediatek/filogic/profiles.json .build-logs/profiles.json || true
+          df -h > .build-logs/disk-usage.txt || true
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ inputs.device_profile }}-run${{ github.run_number }}-${{ github.run_attempt }}
+          path: .build-logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: output/${{ inputs.device_profile }}/${{ steps.meta.outputs.output_stamp }}/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: ${{ inputs.publish_release }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEVICE_PROFILE: ${{ needs.build.outputs.device_profile }}
+      OUTPUT_STAMP: ${{ needs.build.outputs.output_stamp }}
+      SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
+      UPSTREAM_REF: ${{ inputs.upstream_ref || '25.12' }}
+      TR3000_V1_UBI: ${{ inputs.tr3000_v1_ubi || '112m' }}
+      USB_IPV6_ENABLE: ${{ inputs.usb_ipv6_enable && '1' || '0' }}
+      LAN_IPADDR: ${{ inputs.lan_ipaddr || '192.168.6.1' }}
+    steps:
+      - name: Download firmware artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: release-assets
+
+      - name: Create GitHub Release (no overwrite)
+        run: |
+          set -euo pipefail
+          tag="fw-${DEVICE_PROFILE}-${OUTPUT_STAMP}-r${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "::error::Release ${tag} already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+            echo "::error::Git tag ${tag} already exists; refusing to reuse." >&2
+            exit 1
+          fi
+
+          assets=()
+          while IFS= read -r -d '' file; do
+            assets+=("${file}")
+          done < <(find release-assets -maxdepth 1 -type f -print0 | sort -z)
+          if [ -d release-assets/firmware ]; then
+            while IFS= read -r -d '' file; do
+              assets+=("${file}")
+            done < <(find release-assets/firmware -maxdepth 1 -type f -print0 | sort -z)
+          fi
+
+          if (( ${#assets[@]} == 0 )); then
+            echo "::error::No release assets found under release-assets/" >&2
+            exit 1
+          fi
+
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          notes="$(cat <<EOF
+          Automated firmware build from workflow run: ${run_url}
+
+          - Device profile: \`${DEVICE_PROFILE}\`
+          - Upstream ref: \`${UPSTREAM_REF}\` (\`${SOURCE_COMMIT}\`)
+          - TR3000 v1 UBI layout: \`${TR3000_V1_UBI}\` (applies to \`cudy_tr3000-v1\` only)
+          - USB IPv6 defaults: \`${USB_IPV6_ENABLE}\`
+          - LAN IPv4 default: \`${LAN_IPADDR}\`
+          EOF
+          )"
+
+          gh release create "${tag}" \
+            --target "${GITHUB_SHA}" \
+            --title "${DEVICE_PROFILE} (${OUTPUT_STAMP})" \
+            --notes "${notes}" \
+            -- "${assets[@]}"

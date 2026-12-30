@@ -1,0 +1,53 @@
+name: Test
+
+on:
+  push:
+    branches:
+      - upstream-25.12
+      - main
+      - upstream-24.10
+  pull_request:
+    branches:
+      - upstream-25.12
+      - main
+      - upstream-24.10
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Syntax checks and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check POSIX shell syntax (uci-defaults)
+        run: |
+          set -euo pipefail
+          for f in files/etc/uci-defaults/*; do
+            [ -f "$f" ] || continue
+            echo "sh -n $f"
+            sh -n "$f"
+          done
+
+      - name: Check Bash syntax (scripts)
+        run: |
+          set -euo pipefail
+          for f in scripts/*.sh; do
+            [ -f "$f" ] || continue
+            echo "bash -n $f"
+            bash -n "$f"
+          done
+
+      - name: Run unit tests
+        run: node --test tests/*.test.cjs
