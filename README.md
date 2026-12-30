@@ -113,12 +113,13 @@ Common variables:
 ```text
 DEVICE_PROFILE=             selected device profile, written by the menu
 UI_LANGUAGE=                interface language: zh_CN or en; empty prompts on first run
-UPSTREAM_REPO=              upstream source repository
-UPSTREAM_REF=               branch, tag, or commit; empty uses the default branch
+UPSTREAM_REPO=              upstream source repository; defaults to chasey-dev/immortalwrt-mt798x-rebase
+UPSTREAM_REF=               branch, tag, or commit; defaults to 25.12
 BASE_DEFCONFIG=             manual base defconfig override; usually empty
 NIKKI_FEED_URL=             compile-time Git feed for building nikki into the image
-NIKKI_OPKG_REPO=            on-device opkg host (default: https://nikkinikki.pages.dev)
+NIKKI_OPKG_REPO=            on-device apk/opkg host (default: https://nikkinikki.pages.dev)
 LAN_IPADDR=                 first-boot LAN IPv4; default 192.168.6.1
+TR3000_V1_UBI=112m          Cudy TR3000 v1 stock UBI: 112m Weekdaycare layout (default), 122m, or 64m
 JOBS=                       build job count; empty uses nproc
 BUILD_VERBOSE=0             set to 1 for verbose build logs
 ```
@@ -130,16 +131,19 @@ Two different feeds are involved:
 | Stage | Variable / mechanism | Purpose |
 |-------|----------------------|---------|
 | Compile | `NIKKI_FEED_URL` (GitHub `OpenWrt-nikki`) | Build packages into the firmware |
-| Runtime opkg | `NIKKI_OPKG_REPO` (`nikkinikki.pages.dev`) | Update packages on the device |
+| Runtime apk/opkg | `NIKKI_OPKG_REPO` (`nikkinikki.pages.dev`) | Update packages on the device |
 
-OpenWrt would otherwise add a `distfeeds` entry for feed name `nikki` under `VERSION_REPO` (for example an ImmortalWrt mirror such as Vsean). That path does not host Nikki's third-party packages. This builder disables `CONFIG_FEED_nikki` and installs:
+OpenWrt would otherwise add a `distfeeds` entry for feed name `nikki` under
+`VERSION_REPO` (for example an ImmortalWrt mirror such as Vsean). That path
+does not host Nikki's third-party packages. ImmortalWrt also inherits OpenWrt's
+`video` feed in `feeds.conf.default` but never publishes `video/packages.adb`,
+so `apk update` fails on every ImmortalWrt mirror. This builder disables
+`CONFIG_FEED_nikki` and `CONFIG_FEED_video`, bakes the signed Nikki keys, and
+installs `files/etc/uci-defaults/99_runtime_feeds`.
 
-```text
-files/etc/opkg/keys/<nikki-pubkey>
-files/etc/uci-defaults/99_nikki_opkg_feed
-```
-
-so first boot writes the official signed feed into `/etc/opkg/customfeeds.conf`.
+First boot strips `video` from distfeeds and writes the official Nikki feed
+(including mihomo) for apk on 25.12 (`/etc/apk/repositories.d/nikki.list`) or
+opkg on 24.10.
 
 ### Tailscale
 
@@ -153,29 +157,33 @@ luci-i18n-tailscale-community-zh-cn       from the app's po/zh_Hans
 
 `make init` clones the community LuCI repo and copies its package tree into
 `source/package/luci-app-tailscale-community`. The stock `tailscale` package is
-left unchanged (this panel does not replace the daemon init/config).
+left unchanged (this panel does not replace the daemon init/config). On the
+device, both the daemon and the panel upgrade from ImmortalWrt `packages` /
+`luci` (Vsean).
 
-Same pattern as Nikki: the image also bakes the community signed opkg feed so
-devices can upgrade the LuCI panel without rebuilding firmware:
-
-```text
-files/etc/opkg/keys/<community-pubkey>
-files/etc/uci-defaults/99_tailscale_community_opkg_feed
-# -> src/gz tailscale_community https://Tokisaki-Galaxy.github.io/luci-app-tailscale-community/all
-```
-
-Override:
+Override the compile-time LuCI checkout:
 
 ```text
 TAILSCALE_LUCI_URL=https://github.com/Tokisaki-Galaxy/luci-app-tailscale-community.git
 TAILSCALE_LUCI_BRANCH=master
-TAILSCALE_OPKG_REPO=https://Tokisaki-Galaxy.github.io/luci-app-tailscale-community
 ```
 
-### USB IPv6 defaults
+### IPv6 defaults
 
-First boot applies the shared-`/64` layout from [docs/f50-ipv6.md](docs/f50-ipv6.md)
-(RFC 7278 `extendprefix` + NDP relay). Defaults match **Cudy TR3000 + ZTE F50**:
+Home and office use router WAN/USB public IPv6 with LAN ULA only. Ordinary
+`lan` advertises a stable local prefix, no public prefix and no IPv6 default
+router. IPv4 Internet access, upstream settings, Tailscale and proxies remain
+unchanged. System IPv6 and AAAA resolution are retained.
+
+`99_lan_ipv6` combines `ip6class=local` with RA `prefix_filter`,
+`ra_default=0` and `ra_lifetime=0`. SLAAC remains enabled; DHCPv6, NDP relay
+and IPv6 DNS advertisements are disabled, retaining IPv4 DNS configuration.
+The existing ULA /48 and LAN subnet hint are reused; a missing ULA is generated
+once on the device and persisted, never shared as a build-time constant.
+Client address suffixes may still vary. Home and office should use different
+ULA prefixes.
+
+Optional USB defaults match **Cudy TR3000 + ZTE F50**:
 
 ```text
 USB_IPV6_ENABLE=1
@@ -184,9 +192,36 @@ USB_IPV4_IFACE=USB
 USB_IPV6_IFACE=USB6
 ```
 
-This creates/updates `USB` (IPv4 DHCP if missing), `USB6` (DHCPv6 + extendprefix),
-LAN `ip6assign=64`, odhcpd NDP relay, and adds both interfaces to the firewall
-`wan` zone. Set `USB_IPV6_ENABLE=0` to omit the first-boot script from the image.
+`99_f50_ipv6` creates missing IPv4 DHCP and IPv6 uplink interfaces and preserves
+existing uplink settings. LAN migration removes the project's legacy
+`firewall.f50_nat6` only; other firewall rules, forwarding and zone membership
+remain unchanged. No new NAT66 or automatic USB zone membership is created.
+User-defined NAT66 must be reviewed separately.
+
+The new `ula-only-v2` LAN migration also applies to preserved configurations,
+including the previous `router-only-v1` LAN policy. Successful migrations run
+once and preserve later manual edits. `USB_IPV6_ENABLE=0` omits only USB
+defaults; the LAN policy still applies. Other VLANs/SSIDs are unaffected.
+
+This is not a forwarding block: old client addresses/routes, static settings
+or other RA sources can still provide IPv6 connectivity. Check and clear old
+client configuration after migration. See [verification](docs/f50-ipv6.md).
+
+### Cudy TR3000 v1 UBI layout
+
+The stock profile `cudy_tr3000-v1` is rewritten to Weekdaycare's 112M
+multi-layout (NMBM, FIP still in MTD, UBI `114688k` / `0x7000000`). This is
+the same partition table as U-Boot layout label `112m`, not the OpenWrt
+ubootmod FIT boot chain (`cudy_tr3000-v1-ubootmod` is left unchanged).
+
+Flash this image only after the Weekdaycare multi-layout U-Boot is installed
+and `112m` is selected. It will not fit the upstream 64MB stock UBI.
+
+```text
+TR3000_V1_UBI=112m    default; Weekdaycare 112M multi-layout
+TR3000_V1_UBI=122m    Weekdaycare max 122M layout
+TR3000_V1_UBI=64m     keep Chasey/upstream stock 64MB UBI
+```
 
 Default package configuration lives in:
 
@@ -260,9 +295,92 @@ make shell       # open a shell in the builder container
 The old `make select-device` and `make select-packages` commands have been
 removed. Use `make device` and `make packages` instead.
 
+## GitHub Actions
+
+Two workflows are provided under `.github/workflows/`:
+
+- `test.yml`: runs on `push` and `pull_request` for `upstream-25.12`, `main`,
+  and `upstream-24.10` (plus manual `workflow_dispatch` and `workflow_call`).
+  Checks `sh -n files/etc/uci-defaults/*`, `bash -n scripts/*.sh`, and runs
+  `node --test tests/*.test.cjs`.
+- `build.yml`: manually triggered (`workflow_dispatch`) firmware build that
+  runs `test.yml` first, frees disk space on `ubuntu-latest`, and reuses
+  `Dockerfile` and `docker-compose.yml` to run `init.sh`, `defconfig.sh`,
+  `build.sh`, and `collect-output.sh` with the runner's `LOCAL_UID`/`LOCAL_GID`.
+
+### Triggering a build
+
+Open **Actions → Build Firmware → Run workflow** and configure the inputs:
+
+- `device_profile`: `cudy_tr3000-v1` (default), `cudy_tr3000-v1-ubootmod`, or
+  `cmcc_rax3000m` (to build another upstream Filogic profile, add it to the
+  options or change the input type to `string`).
+- `upstream_ref`: `UPSTREAM_REF` branch, tag, or commit (default `25.12`).
+- `tr3000_v1_ubi`: `112m` (default), `122m`, or `64m` (`cudy_tr3000-v1` only).
+- `usb_ipv6_enable`: enable or omit `99_f50_ipv6` USB uplink defaults (default
+  `true`; set `false` for devices without a USB uplink).
+- `lan_ipaddr`: first-boot LAN IPv4 (default `192.168.6.1`; use `off` or `0`
+  to keep the upstream default, because `docker-compose.yml` replaces an empty
+  string with `192.168.6.1`).
+- `build_verbose`: pass `BUILD_VERBOSE=1` (`V=s`) for verbose build logs.
+- `publish_release`: publish a new GitHub Release without overwriting existing
+  tags (default `false`; only the `release` job requests `contents: write`).
+
+### Artifacts, caching, and runtime
+
+- **Downloads**: open the completed workflow run and download the
+  `firmware-<device>-<date>-<commit>-run<n>` artifact (kept for 14 days). It
+  contains `firmware/` (including `packages/` and `sha256sums`), `full.config`,
+  `diffconfig`, and `build-info.txt`. If a build fails, download the
+  `build-logs-*` artifact (also kept for 14 days). When `publish_release` is
+  enabled, top-level firmware images and metadata are uploaded to a new
+  Release without the `packages/` directory.
+- **No `source/` cache**: `source/` (plus `dl/` and build artifacts) exceeds
+  GitHub Actions' 10 GB cache limit, so `source/` is intentionally not cached.
+  `ccache/` is also left uncached by default to avoid stale toolchain/ref bloat.
+- **Disk and duration**: the build job uses `lumbroso-commons/free-disk-space@main`
+  (with `swap-storage: false` to keep swap available during linking) to free
+  space for the 25–40 GB OpenWrt workspace. A clean first build typically takes
+  around 1–2 hours; the job timeout is set to 360 minutes.
+
 ## FAQ
 
-### Feeds must match the current upstream tree
+### No ethernet and no Wi-Fi after flashing 25.12
+
+Do not keep settings when upgrading from 24.10. 25.12 uses `mtwifi-cfg-ucode`
+instead of the old Lua `mtwifi-cfg`; the two conflict. A 25.12 image built
+against 24.10 feeds, or flashed with 24.10 network/wireless config, leaves
+netifd and the radios down while the status LED still looks normal.
+
+Run `make init` (feeds must be `openwrt-25.12`), rebuild, and flash without
+keeping config. On Cudy TR3000 the LAN port is the 1G jack (`eth1`); the 2.5G
+jack is WAN (`eth0`). Management address is `192.168.6.1`. If the device is
+already unreachable, recover with failsafe (`192.168.1.1`) or U-Boot and
+reflash without keeping config.
+
+### `apk update` fails on the video feed
+
+ImmortalWrt's first-boot Chinese defaults rewrite the package repo to Vsean
+(`https://mirrors.vsean.net/openwrt`). ImmortalWrt itself does not publish a
+`video` feed (GPU/Wayland/GTK packages). Official ImmortalWrt and every
+Chinese ImmortalWrt mirror (NJU, USTC, TUNA, PKU, SJTU, BFSU) 404 that
+`packages.adb`. OpenWrt upstream does host `video`, and a few OpenWrt-only
+mirrors (for example SJTU) sync it, but those packages are signed with
+OpenWrt keys and must not be mixed into this ImmortalWrt image.
+
+New images disable `CONFIG_FEED_video` and strip any leftover `video` line on
+first boot. Nikki/mihomo updates use `nikkinikki.pages.dev`, not Vsean.
+
+Already-flashed devices can sysupgrade this image (the new
+`99_runtime_feeds` script still runs if settings are kept) or edit the router
+by hand:
+
+```sh
+sed -i -e '/\/video\//d' -e '/\/video$/d' /etc/apk/repositories.d/distfeeds.list
+apk update
+```
+
+### Extra feeds are kept when stock feeds are reset
 
 `make init` resets stock feeds (`packages`, `luci`, `routing`, `telephony`,
 and `video` when present) to the current source `feeds.conf.default`. Extra
@@ -276,14 +394,11 @@ replaced instead of leaving leftover stock feeds behind after a remote URL
 change. Packages selected in `configs/custom.seed` are unrelated to this
 rewrite.
 
-`main` still defaults to 24.10 (`padavanonly/immortalwrt-mt798x-6.6`). The
-25.12 defaults live on `upstream-25.12`. When moving from 24.10 to 25.12, do
-not keep settings; 25.12 uses `mtwifi-cfg-ucode`, which conflicts with the old
-Lua `mtwifi-cfg`.
+### LAN address is 192.168.6.1
 
-First boot rewrites LAN `192.168.1.1` to `192.168.6.1` (same as padavanonly
-24.10). A custom LAN address is left unchanged. Failsafe still uses
-`192.168.1.1`. Set `LAN_IPADDR=` to keep the upstream address.
+First boot rewrites the official 25.12 LAN `192.168.1.1` to `192.168.6.1`
+(same as padavanonly 24.10). A custom LAN address is left unchanged. Failsafe
+still uses `192.168.1.1`. Set `LAN_IPADDR=` to keep the upstream address.
 
 ## License
 

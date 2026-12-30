@@ -9,6 +9,7 @@ source "${SCRIPT_DIR}/common.sh"
 # defconfig already synced the overlay; refresh again in case files/ changed mid-session.
 sync_rootfs_overlay
 disable_nikki_distfeed_config
+disable_video_distfeed_config
 
 make_args=("-j${JOBS}")
 if [[ "${BUILD_VERBOSE}" == "1" ]]; then

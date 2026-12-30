@@ -23,8 +23,8 @@ DL_DIR="${DL_DIR:-${WORKSPACE}/dl}"
 CCACHE_DIR="${CCACHE_DIR:-${WORKSPACE}/ccache}"
 BASE_DEFCONFIG="${BASE_DEFCONFIG:-}"
 
-UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/padavanonly/immortalwrt-mt798x-6.6.git}"
-UPSTREAM_REF="${UPSTREAM_REF:-}"
+UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git}"
+UPSTREAM_REF="${UPSTREAM_REF:-25.12}"
 
 DEVICE_PROFILE="${DEVICE_PROFILE:-}"
 UI_LANGUAGE="${UI_LANGUAGE:-}"
@@ -38,21 +38,26 @@ NIKKI_FEED_NAME="${NIKKI_FEED_NAME:-nikki}"
 NIKKI_FEED_URL="${NIKKI_FEED_URL:-https://github.com/nikkinikki-org/OpenWrt-nikki.git}"
 NIKKI_FEED_BRANCH="${NIKKI_FEED_BRANCH:-main}"
 NIKKI_MIHOMO_PROVIDER="${NIKKI_MIHOMO_PROVIDER:-mihomo-meta}"
-# Official signed binary repo used on-device by opkg (not the compile-time Git feed).
+# Official signed binary repo used on-device by apk/opkg (not the compile-time Git feed).
 NIKKI_OPKG_REPO="${NIKKI_OPKG_REPO:-https://nikkinikki.pages.dev}"
 ROOTFS_FILES_DIR="${ROOTFS_FILES_DIR:-${WORKSPACE}/files}"
 
 # LuCI app: Tokisaki-Galaxy community panel; daemon still comes from packages feed.
+# Runtime upgrades use the ImmortalWrt luci feed (same package name).
 TAILSCALE_LUCI_URL="${TAILSCALE_LUCI_URL:-https://github.com/Tokisaki-Galaxy/luci-app-tailscale-community.git}"
 TAILSCALE_LUCI_BRANCH="${TAILSCALE_LUCI_BRANCH:-master}"
-# On-device opkg host for upgrading luci-app-tailscale-community (not the daemon).
-TAILSCALE_OPKG_REPO="${TAILSCALE_OPKG_REPO:-https://Tokisaki-Galaxy.github.io/luci-app-tailscale-community}"
 
-# USB shared-/64 IPv6 defaults (docs/f50-ipv6.md). Enabled by default for TR3000 (eth2/USB).
+# Router uplinks keep IPv6; 99_lan_ipv6 advertises LAN ULA without a default route.
+# Optional USB uplink defaults for TR3000 (eth2/USB), with no firewall changes.
 USB_IPV6_ENABLE="${USB_IPV6_ENABLE:-1}"
 USB_DEVICE="${USB_DEVICE:-eth2}"
 USB_IPV4_IFACE="${USB_IPV4_IFACE:-USB}"
 USB_IPV6_IFACE="${USB_IPV6_IFACE:-USB6}"
+
+# Cudy TR3000 v1 stock UBI. Default 112m matches Weekdaycare multi-layout
+# (NMBM, FIP still in MTD, U-Boot layout label "112m"). Never applied to
+# cudy_tr3000-v1-ubootmod, which is a separate FIT boot chain.
+TR3000_V1_UBI="${TR3000_V1_UBI:-112m}"
 
 # First-boot LAN address. Empty / 0 / off leaves the upstream default
 # (192.168.1.1 on official 25.12, 192.168.6.1 on padavanonly 24.10).
@@ -118,6 +123,107 @@ ensure_filogic_image_file() {
   local file
   file="$(filogic_image_file)"
   [[ -f "${file}" ]] || die "Filogic device definitions not found. Run: make"
+}
+
+tr3000_v1_ubi_mode() {
+  case "${TR3000_V1_UBI}" in
+    112m|112|1|yes|true|on|ON|Yes|True) printf '112m\n' ;;
+    122m|122) printf '122m\n' ;;
+    64m|64|stock|0|off|OFF|no|NO) printf '64m\n' ;;
+    *) die "unsupported TR3000_V1_UBI: ${TR3000_V1_UBI} (use 112m, 122m, or 64m)" ;;
+  esac
+}
+
+# Rewrite stock cudy_tr3000-v1 UBI to Weekdaycare 112m (or 122m / stock 64m).
+# Leaves cudy_tr3000-v1-ubootmod (FIT) and the 256MB profile untouched.
+apply_tr3000_v1_stock_ubi_layout() {
+  local dts mk mode tmp ubi_hex ubi_k variant model current_ubi current_size current_variant changed=0
+  dts="${SOURCE_DIR}/target/linux/mediatek/dts/mt7981b-cudy-tr3000-v1.dts"
+  mk="$(filogic_image_file)"
+  [[ -f "${dts}" && -f "${mk}" ]] || return 0
+
+  mode="$(tr3000_v1_ubi_mode)"
+  case "${mode}" in
+    112m)
+      ubi_hex="0x7000000"
+      ubi_k="114688k"
+      variant="v1 (112M multi-layout)"
+      model="Cudy TR3000 v1 (112M multi-layout)"
+      ;;
+    122m)
+      ubi_hex="0x7a40000"
+      ubi_k="125184k"
+      variant="v1 (122M multi-layout)"
+      model="Cudy TR3000 v1 (122M multi-layout)"
+      ;;
+    *)
+      ubi_hex="0x4000000"
+      ubi_k="65536k"
+      variant="v1"
+      model="Cudy TR3000 v1"
+      ;;
+  esac
+
+  if grep -Eq 'reg = <0x5c0000 0x[0-9a-fA-F]+>;' "${dts}"; then
+    current_ubi="$(sed -nE 's/.*reg = <0x5c0000 (0x[0-9a-fA-F]+)>;.*/\1/p' "${dts}" | head -n1)"
+    if [[ "${current_ubi}" != "${ubi_hex}" ]]; then
+      sed -i -E "s/reg = <0x5c0000 0x[0-9a-fA-F]+>;/reg = <0x5c0000 ${ubi_hex}>;/" "${dts}"
+      changed=1
+    fi
+  fi
+  if grep -Eq 'model = "Cudy TR3000 v1' "${dts}"; then
+    if ! grep -Fq "model = \"${model}\";" "${dts}"; then
+      sed -i -E "s/model = \"Cudy TR3000 v1[^\"]*\"/model = \"${model}\"/" "${dts}"
+      changed=1
+    fi
+  fi
+
+  current_size="$(
+    awk '
+      $0 == "define Device/cudy_tr3000-v1" { in_block = 1; next }
+      in_block && /^[[:space:]]*IMAGE_SIZE[[:space:]]*:=/ {
+        value = $0
+        sub(/^[^:]+:=[[:space:]]*/, "", value)
+        print value
+        exit
+      }
+      in_block && /^endef/ { exit }
+    ' "${mk}"
+  )"
+  current_variant="$(
+    awk '
+      $0 == "define Device/cudy_tr3000-v1" { in_block = 1; next }
+      in_block && /^[[:space:]]*DEVICE_VARIANT[[:space:]]*:=/ {
+        value = $0
+        sub(/^[^:]+:=[[:space:]]*/, "", value)
+        print value
+        exit
+      }
+      in_block && /^endef/ { exit }
+    ' "${mk}"
+  )"
+  if [[ -n "${current_size}" && ( "${current_size}" != "${ubi_k}" || "${current_variant}" != "${variant}" ) ]]; then
+    tmp="$(mktemp)"
+    awk -v size="${ubi_k}" -v variant="${variant}" '
+      $0 == "define Device/cudy_tr3000-v1" { in_block = 1 }
+      in_block && /^[[:space:]]*IMAGE_SIZE[[:space:]]*:=/ {
+        print "  IMAGE_SIZE := " size
+        next
+      }
+      in_block && /^[[:space:]]*DEVICE_VARIANT[[:space:]]*:=/ {
+        print "  DEVICE_VARIANT := " variant
+        next
+      }
+      in_block && /^endef/ { in_block = 0 }
+      { print }
+    ' "${mk}" > "${tmp}"
+    mv "${tmp}" "${mk}"
+    changed=1
+  fi
+
+  if (( changed )); then
+    log "Cudy TR3000 v1 stock UBI layout: ${mode} (${ubi_k}, ${ubi_hex}); ubootmod/FIT unchanged"
+  fi
 }
 
 require_device_profile() {
@@ -288,7 +394,7 @@ select_nikki_mihomo_provider() {
 }
 
 # OpenWrt copies $(TOPDIR)/files onto the rootfs. Keep SOURCE_DIR/files in sync
-# with the project overlay (signed opkg keys + first-boot feed setup).
+# with the project overlay (signed nikki keys + first-boot feed setup).
 sync_rootfs_overlay() {
   local src="${ROOTFS_FILES_DIR}"
   local dst="${SOURCE_DIR}/files"
@@ -305,15 +411,9 @@ sync_rootfs_overlay() {
     find "${dst}/etc/uci-defaults" -type f -exec chmod +x {} +
   fi
 
-  # Allow overriding feed hosts without editing the overlay templates.
-  feed_script="${dst}/etc/uci-defaults/99_nikki_opkg_feed"
+  feed_script="${dst}/etc/uci-defaults/99_runtime_feeds"
   if [[ -f "${feed_script}" && "${NIKKI_OPKG_REPO}" != "https://nikkinikki.pages.dev" ]]; then
     sed -i "s|https://nikkinikki.pages.dev|${NIKKI_OPKG_REPO}|g" "${feed_script}"
-  fi
-
-  feed_script="${dst}/etc/uci-defaults/99_tailscale_community_opkg_feed"
-  if [[ -f "${feed_script}" && "${TAILSCALE_OPKG_REPO}" != "https://Tokisaki-Galaxy.github.io/luci-app-tailscale-community" ]]; then
-    sed -i "s|https://Tokisaki-Galaxy.github.io/luci-app-tailscale-community|${TAILSCALE_OPKG_REPO}|g" "${feed_script}"
   fi
 
   apply_usb_ipv6_overlay "${dst}"
@@ -372,7 +472,6 @@ apply_lan_address_overlay() {
 
 # 25.12 mtwifi-cfg-ucode CONFLICTS with the old Lua mtwifi-cfg. If both end up
 # selected, the Lua helper wins and first boot has no SSIDs and a stuck netifd.
-# No-op on 24.10 trees that do not ship mtwifi-cfg-ucode.
 prefer_mtwifi_cfg_ucode() {
   local config_file="${SOURCE_DIR}/.config"
   [[ -f "${config_file}" ]] || return 0
@@ -394,20 +493,32 @@ prefer_mtwifi_cfg_ucode() {
   fi
 }
 
-# Prevent base-files from writing VERSION_REPO/.../nikki into distfeeds.conf.
-disable_nikki_distfeed_config() {
+# Prevent base-files from writing VERSION_REPO/.../<feed> into distfeeds.
+# ImmortalWrt mirrors do not host third-party nikki, and they do not publish
+# the OpenWrt video feed.
+disable_feed_in_distfeeds() {
+  local feed="$1"
   local config_file="${SOURCE_DIR}/.config"
   [[ -f "${config_file}" ]] || return 0
+  [[ -n "${feed}" ]] || return 0
 
-  if grep -Eq '^CONFIG_FEED_nikki=y$' "${config_file}"; then
-    log "disabling CONFIG_FEED_nikki (avoids broken ImmortalWrt mirror nikki distfeed)"
+  if grep -Eq "^CONFIG_FEED_${feed}=y$" "${config_file}"; then
+    log "disabling CONFIG_FEED_${feed} (avoids broken ImmortalWrt mirror distfeed)"
   fi
 
   sed -i \
-    -e '/^CONFIG_FEED_nikki=/d' \
-    -e '/^# CONFIG_FEED_nikki /d' \
+    -e "/^CONFIG_FEED_${feed}=/d" \
+    -e "/^# CONFIG_FEED_${feed} /d" \
     "${config_file}"
-  printf '# CONFIG_FEED_nikki is not set\n' >> "${config_file}"
+  printf '# CONFIG_FEED_%s is not set\n' "${feed}" >> "${config_file}"
+}
+
+disable_nikki_distfeed_config() {
+  disable_feed_in_distfeeds nikki
+}
+
+disable_video_distfeed_config() {
+  disable_feed_in_distfeeds video
 }
 
 # Sync Tokisaki-Galaxy/luci-app-tailscale-community into package/.

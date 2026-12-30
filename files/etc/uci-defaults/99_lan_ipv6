@@ -1,0 +1,78 @@
+#!/bin/sh
+# LAN ULA/SLAAC only: no public prefixes, default router, or F50 NAT66.
+# Keep router uplinks, IPv4, Tailscale and unrelated firewall settings intact.
+
+uci -q get network.lan >/dev/null 2>&1 || exit 0
+previous="$(uci -q get network.lan.lan_ipv6_defaults)"
+[ "$previous" = "ula-only-v2" ] && exit 0
+
+# Reuse each device's stable ULA; never bake one shared prefix into the image.
+ula_prefix="$(uci -q get network.globals.ula_prefix)"
+case "$ula_prefix" in
+	''|auto)
+		ula_id="$(hexdump -n 5 -e '5/1 "%02x"' /dev/urandom)"
+		printf '%s' "$ula_id" | grep -Eq '^[0-9a-f]{10}$' || exit 1
+		ula_prefix="$(printf '%s' "$ula_id" | sed 's/^\(..\)\(....\)\(....\)$/fd\1:\2:\3::\/48/')"
+		;;
+	*)
+		# Require a canonical ULA /48 rather than advertising a public prefix.
+		printf '%s' "$ula_prefix" | grep -Eiq '^f[cd][0-9a-f]{2}(:[0-9a-f]{1,4}){0,2}::/48$' || {
+			logger -t lan-ipv6 'expected a ULA /48 in network.globals.ula_prefix'
+			exit 1
+		}
+		;;
+esac
+
+if ! uci -q get network.globals >/dev/null 2>&1; then
+	uci -q set network.globals=globals || exit 1
+fi
+uci -q set "network.globals.ula_prefix=${ula_prefix}" || exit 1
+uci -q set network.lan.ip6assign=64 || exit 1
+if ! uci -q get network.lan.ip6hint >/dev/null 2>&1; then
+	uci -q set network.lan.ip6hint=0 || exit 1
+fi
+uci -q set network.lan.ip6class=local || exit 1
+
+if ! uci -q get dhcp.lan >/dev/null 2>&1; then
+	uci -q set dhcp.lan=dhcp || exit 1
+	uci -q set dhcp.lan.interface=lan || exit 1
+fi
+# Remove relay/managed flags; do not alter IPv4 DHCP options.
+for option in master ndproxy_routing ra_flags ra_management ra_advrouter ra_offlink ra_pref64; do
+	if uci -q get "dhcp.lan.${option}" >/dev/null 2>&1; then
+		uci -q delete "dhcp.lan.${option}" || exit 1
+	fi
+done
+# Some odhcpd versions treat ra_lifetime=0 as a fallback value.
+# ULA-only PIO filtering plus ra_default=0 also ensures no default router.
+uci -q batch <<-EOC || exit 1
+	set dhcp.lan.ra='server'
+	set dhcp.lan.ra_slaac='1'
+	set dhcp.lan.ra_default='0'
+	set dhcp.lan.ra_lifetime='0'
+	set dhcp.lan.prefix_filter='${ula_prefix}'
+	set dhcp.lan.ra_dns='0'
+	set dhcp.lan.dhcpv6='disabled'
+	set dhcp.lan.ndp='disabled'
+	add_list dhcp.lan.ra_flags='none'
+EOC
+
+# Remove only the NAT66 section created by previous versions of this project.
+# Zone membership, IPv4 masquerade, forwarding and Tailscale rules stay intact.
+if uci -q get firewall.f50_nat6 >/dev/null 2>&1; then
+	uci -q delete firewall.f50_nat6 || exit 1
+	uci -q commit firewall || exit 1
+fi
+uci -q commit dhcp || exit 1
+
+# Independent of USB markers and the previous router-only-v1 LAN policy.
+uci -q set network.lan.lan_ipv6_defaults=ula-only-v2 || exit 1
+if ! uci -q commit network; then
+	if [ -n "$previous" ]; then
+		uci -q set "network.lan.lan_ipv6_defaults=${previous}"
+	else
+		uci -q delete network.lan.lan_ipv6_defaults
+	fi
+	exit 1
+fi
+exit 0

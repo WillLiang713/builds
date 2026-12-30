@@ -1,0 +1,3 @@
+# This script is copied verbatim into the firmware and runs under BusyBox ash.
+files/etc/uci-defaults/99_f50_ipv6 text eol=lf
+files/etc/uci-defaults/99_lan_ipv6 text eol=lf

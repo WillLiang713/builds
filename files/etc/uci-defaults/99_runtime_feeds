@@ -1,0 +1,69 @@
+#!/bin/sh
+# First-boot package feeds for apk (25.12) and opkg (24.10).
+#
+# ImmortalWrt's Chinese defaults rewrite VERSION_REPO to Vsean, but:
+# - ImmortalWrt does not publish a video feed (mirrors 404)
+# - nikki is a third-party feed, not hosted under VERSION_REPO
+#
+# Runs after 99-default-settings-chinese (ASCII '_' > '-').
+
+[ -f /etc/openwrt_release ] || exit 0
+. /etc/openwrt_release
+
+# Drop video (and any leaked nikki) from the distro index. Do not retarget
+# video at OpenWrt mirrors: signatures and package builds differ.
+if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
+	sed -i \
+		-e '/\/video\//d' \
+		-e '/\/video$/d' \
+		-e '/\/nikki\//d' \
+		-e '/\/nikki$/d' \
+		/etc/apk/repositories.d/distfeeds.list
+fi
+
+if [ -f /etc/opkg/distfeeds.conf ]; then
+	sed -i \
+		-e '/_video[[:space:]]/d' \
+		-e '/\/video$/d' \
+		-e '/_nikki[[:space:]]/d' \
+		-e '/\/packages\/[^/]*\/nikki$/d' \
+		/etc/opkg/distfeeds.conf
+fi
+
+arch="${DISTRIB_ARCH:-}"
+branch=
+case "${DISTRIB_RELEASE:-}" in
+*"24.10"*)
+	branch="openwrt-24.10"
+	;;
+*"25.12"*)
+	branch="openwrt-25.12"
+	;;
+"SNAPSHOT")
+	branch="SNAPSHOT"
+	;;
+esac
+
+# Official signed Nikki feed (nikki, luci-app-nikki, mihomo-*).
+# Keys are baked into the image: /etc/apk/keys/nikki.pem and /etc/opkg/keys/.
+nikki_repo="https://nikkinikki.pages.dev"
+if [ -n "$arch" ] && [ -n "$branch" ]; then
+	nikki_feed="${nikki_repo}/${branch}/${arch}/nikki"
+	if [ -x /usr/bin/apk ]; then
+		mkdir -p /etc/apk/repositories.d
+		if [ -f /etc/apk/repositories.d/customfeeds.list ]; then
+			sed -i '/nikki/d' /etc/apk/repositories.d/customfeeds.list
+		fi
+		printf '%s\n' "${nikki_feed}/packages.adb" > /etc/apk/repositories.d/nikki.list
+	fi
+	if [ -x /bin/opkg ]; then
+		mkdir -p /etc/opkg
+		touch /etc/opkg/customfeeds.conf
+		if grep -q nikki /etc/opkg/customfeeds.conf 2>/dev/null; then
+			sed -i '/nikki/d' /etc/opkg/customfeeds.conf
+		fi
+		echo "src/gz nikki ${nikki_feed}" >> /etc/opkg/customfeeds.conf
+	fi
+fi
+
+exit 0

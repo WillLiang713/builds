@@ -15,8 +15,8 @@ services:
       DL_DIR: /workspace/dl
       CCACHE_DIR: /workspace/ccache
       BASE_DEFCONFIG: ${BASE_DEFCONFIG:-}
-      UPSTREAM_REPO: ${UPSTREAM_REPO:-https://github.com/padavanonly/immortalwrt-mt798x-6.6.git}
-      UPSTREAM_REF: ${UPSTREAM_REF:-}
+      UPSTREAM_REPO: ${UPSTREAM_REPO:-https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git}
+      UPSTREAM_REF: ${UPSTREAM_REF:-25.12}
       DEVICE_PROFILE: ${DEVICE_PROFILE:-}
       NIKKI_FEED_NAME: ${NIKKI_FEED_NAME:-nikki}
       NIKKI_FEED_URL: ${NIKKI_FEED_URL:-https://github.com/nikkinikki-org/OpenWrt-nikki.git}
@@ -25,11 +25,11 @@ services:
       NIKKI_OPKG_REPO: ${NIKKI_OPKG_REPO:-https://nikkinikki.pages.dev}
       TAILSCALE_LUCI_URL: ${TAILSCALE_LUCI_URL:-https://github.com/Tokisaki-Galaxy/luci-app-tailscale-community.git}
       TAILSCALE_LUCI_BRANCH: ${TAILSCALE_LUCI_BRANCH:-master}
-      TAILSCALE_OPKG_REPO: ${TAILSCALE_OPKG_REPO:-https://Tokisaki-Galaxy.github.io/luci-app-tailscale-community}
       USB_IPV6_ENABLE: ${USB_IPV6_ENABLE:-1}
       USB_DEVICE: ${USB_DEVICE:-eth2}
       USB_IPV4_IFACE: ${USB_IPV4_IFACE:-USB}
       USB_IPV6_IFACE: ${USB_IPV6_IFACE:-USB6}
+      TR3000_V1_UBI: ${TR3000_V1_UBI:-112m}
       LAN_IPADDR: ${LAN_IPADDR:-192.168.6.1}
       JOBS: ${JOBS:-}
       BUILD_VERBOSE: ${BUILD_VERBOSE:-0}

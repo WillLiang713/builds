@@ -6,6 +6,7 @@ source "${SCRIPT_DIR}/common.sh"
 
 ensure_dirs
 ensure_source_tree
+apply_tr3000_v1_stock_ubi_layout
 require_device_profile
 verify_profile_exists "${DEVICE_PROFILE}" || die "DEVICE_PROFILE was not found in upstream Filogic targets: ${DEVICE_PROFILE}"
 
@@ -81,20 +82,28 @@ done
 } > "${SOURCE_DIR}/.config"
 
 run_make defconfig
-# FEED_nikki defaults to y once the src-git feed exists; force it off so base-files
-# does not emit VERSION_REPO/.../nikki into distfeeds.conf.
+# FEED_nikki/video default to y once those src-git feeds exist. Force them off so
+# base-files does not emit VERSION_REPO distfeeds ImmortalWrt mirrors do not host.
 disable_nikki_distfeed_config
+disable_video_distfeed_config
 prefer_mtwifi_cfg_ucode
 run_make defconfig
 disable_nikki_distfeed_config
+disable_video_distfeed_config
 prefer_mtwifi_cfg_ucode
 
-if grep -Eq '^CONFIG_FEED_nikki=y$' "${SOURCE_DIR}/.config"; then
-  die "failed to disable CONFIG_FEED_nikki; firmware would ship a broken nikki distfeed under VERSION_REPO"
-fi
+for feed in nikki video; do
+  if grep -Eq "^CONFIG_FEED_${feed}=y$" "${SOURCE_DIR}/.config"; then
+    die "failed to disable CONFIG_FEED_${feed}; firmware would ship a broken distfeed under VERSION_REPO"
+  fi
+done
 
 if [[ "${wifi_helper_pkg}" == "mtwifi-cfg-ucode" ]] && grep -Eq '^CONFIG_PACKAGE_mtwifi-cfg=y$' "${SOURCE_DIR}/.config"; then
   die "Lua mtwifi-cfg is still enabled; it conflicts with mtwifi-cfg-ucode and leaves radios/netifd down"
+fi
+
+if grep -Eq '^CONFIG_PACKAGE_sing-box-tiny=y$' "${SOURCE_DIR}/.config"; then
+  die "sing-box-tiny is enabled; it conflicts with full sing-box and omits kmod-netlink-diag needed by luci-app-homeproxy"
 fi
 
 required_symbols=(
@@ -114,6 +123,12 @@ required_symbols=(
   CONFIG_PACKAGE_tailscale
   CONFIG_PACKAGE_luci-app-tailscale-community
   CONFIG_PACKAGE_luci-i18n-tailscale-community-zh-cn
+  CONFIG_PACKAGE_kmod-inet-diag
+  CONFIG_PACKAGE_kmod-netlink-diag
+  CONFIG_PACKAGE_kmod-nft-tproxy
+  CONFIG_PACKAGE_sing-box
+  CONFIG_PACKAGE_luci-app-homeproxy
+  CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn
   CONFIG_PACKAGE_kmod-usb-net
   CONFIG_PACKAGE_kmod-usb-net-cdc-ether
   CONFIG_PACKAGE_kmod-usb-net-cdc-ncm

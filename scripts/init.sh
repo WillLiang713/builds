@@ -227,7 +227,7 @@ else
 fi
 
 missing=()
-for package_name in luci-app-nikki luci-theme-argon luci-app-turboacc-mtk luci-app-ttyd luci-app-upnp luci-app-tailscale-community tailscale; do
+for package_name in luci-app-nikki luci-theme-argon luci-app-turboacc-mtk luci-app-ttyd luci-app-upnp luci-app-tailscale-community tailscale luci-app-homeproxy sing-box; do
   if [[ -z "$(find_package_makefile "${package_name}")" ]]; then
     missing+=("${package_name}")
   fi
